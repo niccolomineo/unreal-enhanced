@@ -1,0 +1,19 @@
+# the game, OldUnreal's engine and compiler, and what is made from them
+/Unreal.app/
+/home/
+/lin/
+/sdk/
+/metal/
+/out/
+/src/EnhancedArt/
+/src/UnrealEnhanced/Classes/EnhancedPlaces.uc
+# scraps
+/old/
+/log/
+/venv/
+/dist/
+/*.png
+/*.log
+/*.txt
+.DS_Store
+__pycache__/
