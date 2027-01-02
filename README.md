@@ -2,15 +2,9 @@
 
 Unreal Enhanced is a graphics and physics mod for the original Unreal (1998). It runs in [OldUnreal](https://www.oldunreal.com)'s version 227 and needs your own copy of the game.
 
-It puts detailed models over the flat surfaces of a level and makes fences, furniture and some walls breakable. The rules, maps, music and enemies are the original ones.
-
-> **Status:** early work. The first two levels are done, Vortex Rikers and NyLeve's Falls. The others look the same as without the mod. There is no package to download yet.
-
-This is an unofficial fan project, not affiliated with or endorsed by Epic Games or OldUnreal.
+> **Status:** early work. Two levels have been remade so far, Vortex Rikers and NyLeve's Falls. There is no package to download yet.
 
 ## Before and After
-
-Version 227k on a Mac, without the mod on the left and with it on the right.
 
 | Before | After |
 | --- | --- |
@@ -19,45 +13,33 @@ Version 227k on a Mac, without the mod on the left and with it on the right.
 | ![The falls, before](docs/before-after/falls-before.jpg) | ![The falls, after](docs/before-after/falls-after.jpg) |
 | ![Inside a Nali house, before](docs/before-after/house-before.jpg) | ![Inside a Nali house, after](docs/before-after/house-after.jpg) |
 
-## Install
-
-1. Install Unreal from OldUnreal. Their [installers](https://github.com/OldUnreal/FullGameInstallers/releases) for Windows, macOS and Linux download the original game and bring it to version 227. On a Mac you also need the [game app](https://github.com/OldUnreal/Unreal-testing/releases) itself. Start the game once to see that it runs.
-2. Download the mod, `UnrealEnhanced.zip`, from this repository's releases page (it isn't there yet) and unpack it.
-3. Copy the six files in its `System` folder into the game's own `System` folder:
-
-   | System | Where it is |
-   | --- | --- |
-   | Windows | `System`, in the folder where you installed Unreal |
-   | macOS | `~/Library/Application Support/Unreal/System` (in Finder: Go › Go to Folder…) |
-   | Linux | `~/.local/share/OldUnreal/UnrealGold/System`, unless you chose another folder |
-
-4. In the game's menu choose *Game › New*, then one of these under *Campaign*:
-   - *Unreal Enhanced*: the whole game from the beginning, which is Vortex Rikers. The mod stays on from level to level.
-   - *Unreal Enhanced: NyLeve's Falls*: straight to the second level.
-
-To remove the mod, delete the same six files: `EnhancedArt.u`, `EnhancedLake.u`, `EnhancedLife.u`, `EnhancedVortex.u`, `UnrealEnhanced.u` and `UnrealEnhanced.int`. Games saved with the mod need it to load.
-
-It has only been tested on a Mac with Apple silicon, with version 227k.
-
 ## What Changes
 
-On the levels that are done:
+- Walls, cliffs, caves and buildings are detailed models instead of large flat faces.
+- The light is worked out again from the original lamps, with soft shadows and light that bounces. Shots, explosions and moving lamps light up what is near them.
+- Creatures, characters and bodies have rounder models and sharper skins.
+- Water reflects what is around it, and plants sway in the wind.
+- Fences, furniture, gas canisters and some walls break.
+- Press G to pick up small things and bodies, and G again to put them down. Press fire to throw a small thing.
+- Sounds echo according to the place, and steps sound like the ground.
 
-- Walls, cliffs, caves, buildings, machines and furniture are detailed models instead of large flat faces, in proportion to the player.
-- The light is worked out again from the original lamps, with soft shadows and light that bounces off the walls.
-- Creatures, characters and bodies have rounder models and skins with four times the resolution. They move as in the original.
-- Characters cast shadows that follow the light. Shots, explosions and moving lamps light up the models near them.
-- Lakes ripple, reflect what is around them and foam along the banks. Waterfalls have spray and mist. Under water the view is murky, with shafts of light. Polished floors reflect the room.
-- Outdoors, grass, ferns, bushes, creepers and trees sway in the wind, and shots scare the animals.
-- Broken lamps give off sparks, leaking pipes give off steam, fires smoke, and things throw up dust when they break or land hard. Coloured haze hangs around some lamps.
-- Fences, barrels, carts and furniture break when you shoot them, and gas canisters burst. Explosions open some of the walls, and you, your shots and the creatures can go through the holes. Large monsters break the fences they walk into.
-- Press G to pick up small things and bodies, and G again to put them down. Press fire while you hold a small thing to throw it.
-- Sounds echo according to the place: a corridor, a house, a mine tunnel, the open valley. Steps sound like the ground you walk on.
-- Trees, posts and huts block your way.
+## Criteria
 
-## Levels
+The rules for remaking a level:
 
-In playing order. The ticked levels are done.
+1. **It stays Unreal.** Rules, maps, music and enemies are the original ones. The original map stays underneath, so movement, doors, secrets and enemy paths work as before.
+2. **Levels that haven't been remade look exactly like the stock game.**
+3. **Shapes are realistic.** More polygons, no large flat faces, no hard borders between textures.
+4. **The original is the starting point.** Textures, colours and lamps come from the map, and the mood of its light stays.
+5. **Places look lived in.** Rooms are furnished, no two places look the same, and everything is in proportion to the player.
+6. **Everything gets the same level of detail,** creatures, people and bodies included.
+7. **Things react.** They break, and they can be picked up and moved. Walls open only in chosen spots, because doors, secrets and enemy paths depend on them.
+8. **Nothing new gets in the way** of the player or the creatures, and models don't run through each other.
+9. **Particles appear only where something causes them.**
+10. **It runs smoothly.** Detail is highest where the player gets close.
+
+<details>
+<summary><b>Levels</b>: 2 of 38 done</summary>
 
 - [x] Vortex Rikers
 - [x] NyLeve's Falls
@@ -98,36 +80,41 @@ In playing order. The ticked levels are done.
 - [ ] The Source Antechamber
 - [ ] The Source
 
-## How it works
+</details>
 
-The mod is a *mutator*: a script that the game loads next to a level. When one of the finished levels starts, it puts new models where the old surfaces were and hides those. The original map is still there underneath, so movement, doors, secrets and enemy paths work as before. The mod doesn't change any file of the game.
+## Install
 
-Separate tools work out the models and their light from the original maps. Developers run them once; players don't need them.
+1. Install Unreal from OldUnreal. Their [installers](https://github.com/OldUnreal/FullGameInstallers/releases) for Windows, macOS and Linux download the original game and bring it to version 227. On a Mac you also need the [game app](https://github.com/OldUnreal/Unreal-testing/releases) itself.
+2. Download `UnrealEnhanced.zip` from this repository's releases page (it isn't there yet) and unpack it.
+3. Copy the six files in its `System` folder into the game's own `System` folder:
+   - Windows: `System`, in the folder where you installed Unreal
+   - macOS: `~/Library/Application Support/Unreal/System`
+   - Linux: `~/.local/share/OldUnreal/UnrealGold/System`, unless you chose another folder
+4. In the game choose *Game › New*, then *Unreal Enhanced* under *Campaign*.
 
-## For developers
+To remove the mod, delete the same six files. Games saved with the mod need it to load. It has only been tested on a Mac with Apple silicon.
+
+<details>
+<summary><b>For developers</b></summary>
+
+The mod is a *mutator*: a script that the game loads next to a level. It puts new models where the old surfaces were and hides those, without changing any file of the game. Separate tools work out the models and their light from the original maps.
 
 | Where | What |
 | --- | --- |
 | `src/UnrealEnhanced/` | The mod's scripts. `Enhanced.uc` is the entry point |
 | `src/EnhancedTests/` | Mutators for checks: fixed views, speed, lights, breakage, paths |
 | `tools/` | From the maps to the finished packages, including the models of Vortex Rikers (`vortex.py`). The second line of each script says what it does |
-| `exporter/` | What works out the models of NyLeve's Falls, as a patch for [Surreal Engine](https://github.com/dpjudas/SurrealEngine) at commit `a09dd007` |
+| `exporter/` | Works out the models of NyLeve's Falls and their light (C++). `tools/world.py` reads the map for it |
 
-Nothing that comes from the game is in this repository, and neither are the models, because they are derived from its map and its creatures. To build them you need a Mac, the game, and OldUnreal's 227 app for the Mac, whose own compiler makes the packages:
+Nothing that comes from the game is in this repository, and neither are the models, because they are derived from its map and its creatures. To build them you need a Mac with Apple's command line tools, the game, and OldUnreal's 227 app for the Mac, whose own compiler makes the packages:
 
 ```sh
-# the exporter
-git clone https://github.com/dpjudas/SurrealEngine.git engine
-git -C engine checkout a09dd007
-git -C engine apply "$PWD/exporter/surreal-engine.patch"
-cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release
-
 # what the tools need: Python with four packages, and the network that enlarges the skins and textures
 python3 -m venv venv && venv/bin/pip install numpy scipy pillow shapely
 mkdir -p keep && curl -L -o keep/x4plus.pth https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth
 
 # the models and the packages
-ENGINE=$PWD/engine GAME=/path/to/Unreal tools/all.sh
+GAME=/path/to/Unreal tools/all.sh
 
 # what the lakes mirror: taken from the game itself, so once the mod runs
 tools/env.sh && tools/lake.sh
@@ -138,11 +125,11 @@ tools/package.sh
 
 `tools/ucc.sh` shows where it expects the app (`Unreal.app`) and a home folder with the game's files (`home/`).
 
-Most of the code was written with Claude, an AI model.
+</details>
 
 ## Licence and credits
 
-- The code is under the licence in [LICENSE.md](LICENSE.md).
-- The exporter is an altered version of Surreal Engine by Magnus Norddahl, Lupert Everett and contributors.
+- This is an unofficial fan project, not affiliated with or endorsed by Epic Games or OldUnreal.
+- The code is under the licence in [LICENSE.md](LICENSE.md). Most of it was written with Claude, an AI model.
 - The creatures' skins are enlarged with [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) by Xintao Wang and others (BSD licence).
 - Unreal is a trademark of Epic Games, Inc. The game and its content belong to their owners.
