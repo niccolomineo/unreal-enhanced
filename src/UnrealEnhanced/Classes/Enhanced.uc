@@ -20,7 +20,7 @@ var EnhancedPane Pane[32]; // two for each such hole
 
 function PostBeginPlay()
 {
-	local EnhancedMesh M; local Actor O; local int I; local Mover W;
+	local EnhancedMesh M; local Actor O; local int I, N; local Mover W; local EnhancedSlab S; local EnhancedHinge Q;
 	Super.PostBeginPlay();
 	if (Level.Outer.Name != 'NyLeve') { Destroy(); return; }
 	for (I = 0; I < ArrayCount(A); I++)
@@ -45,6 +45,8 @@ function PostBeginPlay()
 	}
 	for (I = 0; I < ArrayCount(B); I++)
 		if (B[I].T == 0) { O = Spawn(class'EnhancedPost',,, B[I].P + vect(0,0,0.5) * B[I].H, rot(0,0,0)); O.SetCollisionSize(B[I].R, B[I].H * 0.5); } // those of things that break have their own
+	for (I = 0; I < ArrayCount(Slab); I++) { S = Spawn(class'EnhancedSlab',,, Slab[I].P, rot(0,1,0) * Slab[I].Yaw); S.Fit(Slab[I].E); }
+	for (I = 0; I < ArrayCount(Hinge); I++) { Q = Spawn(class'EnhancedHinge'); Q.Set(self, I); if (Q.bLid) Q.Chest = N++; }
 	Clear();
 	foreach AllActors(class'Actor', O)
 		if (O.bStatic && O.Mesh != None) switch (O.Mesh.Name) { case 'Tree5M': case 'Tree7M': case 'Plant3M': case 'Plant4M': case 'Plant5M': case 'Plant6M': case 'Plant7M': case 'SeaWeedM': O.bHidden = true; }
@@ -72,7 +74,7 @@ function Tick(float Delta)
 	Follow();
 	Look();
 	Wait -= Delta;
-	if (Wait <= 0) { Wait = 0.5; Shade(); }
+	if (Wait <= 0) { Wait = 0.5; Shade(); Apart(); }
 	Pass(Delta);
 	Shine(Delta);
 	Water.Flow(Me, Delta);
@@ -120,10 +122,23 @@ function Look()
 	for (I = 0; I < ArrayCount(A); I++)
 	{
 		if (I % 5 == 0) { if (!bKnown) Bits = 31; else { Bits = 0; for (M = 0; M < Sets; M++) Bits = Bits | Digit(S[M], K); } K++; }
-		bHide = (Bits & (1 << (I % 5))) == 0 && Away[I] != 2 || Away[I] == 1;
+		bHide = (Bits & (1 << (I % 5))) == 0 && Away[I] != 2 || Away[I] == 1 || Away[I] == 3;
 		if (Piece[I].bHidden != bHide) Piece[I].bHidden = bHide;
 	}
 	Water.Sight(self);
+}
+
+// What is in a hut can only be seen from near, through its door: farther away nobody draws it
+function Apart()
+{
+	local int I, N; local float Far;
+	for (N = 0; N < ArrayCount(Inner); N++)
+	{
+		I = Inner[N]; if (Away[I] == 1) continue;
+		Far = VSize((Box[I].Min + Box[I].Max) * 0.5 - Me.Location);
+		if (Away[I] == 0 && Far > 1100) { Away[I] = 3; Here = -1; }
+		else if (Away[I] == 3 && Far < 1000) { Away[I] = 0; Here = -1; }
+	}
 }
 
 // ---- shadows
@@ -299,8 +314,9 @@ function Harm(int I, float Damage, vector At, vector Momentum, name Kind, Pawn B
 }
 function Smash(int I, vector At, vector Push, Pawn By)
 {
-	local int K, N; local EnhancedPart P; local Mesh Shape; local vector Out; local Fragment F; local class<Fragment> Chip; local vector D; local float Y, R; local EnhancedBlock X;
+	local int K, N; local EnhancedPart P; local Mesh Shape; local vector Out; local Fragment F; local class<Fragment> Chip; local vector D; local float Y, R; local EnhancedBlock X; local EnhancedHinge J, Turned; local vector At2; local rotator R2;
 	Broken[I] = 1; Here = -1;
+	foreach AllActors(class'EnhancedHinge', J) { if (Hinge[J.Which].T == I + 1) Turned = J; else if (Hinge[J.Which].On == I + 1) Harm(Hinge[J.Which].T - 1, 1000, At, Push * 0.5, 'Exploded', By); }
 	for (K = 0; K < ArrayCount(A); K++)
 		if (A[K].T == I + 1) { Away[K] = 1; Piece[K].bHidden = true; Piece[K].SetCollision(false, false, false); }
 	if (T[I].Hole >= 0)
@@ -314,7 +330,8 @@ function Smash(int I, vector At, vector Push, Pawn By)
 		}
 	for (K = T[I].First; K < T[I].First + T[I].Count; K++)
 	{
-		P = Spawn(class'EnhancedPart',,, Q[K].P, Q[K].R);
+		At2 = Q[K].P; R2 = Q[K].R; if (Turned != None) Turned.Carry(At2, R2); // a door that stands open breaks where it is
+		P = Spawn(class'EnhancedPart',,, At2, R2);
 		if (P == None) continue;
 		Shape = Mesh(DynamicLoadObject("EnhancedArt." $ Q[K].N $ "a", class'Mesh')); P.Mesh = Shape;
 		P.Sprite = Texture(DynamicLoadObject("EnhancedArt.L" $ Q[K].N, class'Texture'));
@@ -343,8 +360,9 @@ function Smash(int I, vector At, vector Push, Pawn By)
 // A wall of the map stays in the way also when there is a hole in it. Who walks into that is taken to the other side, and so is what flies into it
 function Open(int I)
 {
-	local EnhancedGate G[2]; local vector P, At, N; local int K, Ways; local EnhancedMesh M;
+	local EnhancedGate G[2]; local vector P, At, N; local int K, Ways; local EnhancedMesh M; local EnhancedSlab S;
 	foreach AllActors(class'EnhancedMesh', M) if (M.DrawType == DT_None && M.Thing == H[I].T) M.SetCollision(false, false, false); // what felt the blows
+	foreach AllActors(class'EnhancedSlab', S) S.SetCollision(false, false, false); // creatures pass steps and lofts, but the search for ways doesn't know
 	for (K = 0; K < 2; K++)
 	{
 		P = H[I].P + H[I].Out * (-1 + K * (H[I].Deep + 2)) + vect(0,0,0.5) * H[I].Tall;
@@ -356,6 +374,7 @@ function Open(int I)
 		G[K] = Spawn(class'EnhancedGate',,, P);
 		if (G[K] != None) Ways += G[K].Settle();
 	}
+	foreach AllActors(class'EnhancedSlab', S) S.SetCollision(true, false, true);
 	if (G[0] != None && G[1] != None) G[0].Join(G[1]);
 	Log("ENHANCED opened wall " $ I $ ", " $ Ways $ " ways to it");
 }

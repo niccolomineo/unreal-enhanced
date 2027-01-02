@@ -33,7 +33,7 @@ for line in open(out+'/pieces.txt'):
     elif f[0] == 'shade': shades.append(tuple(map(float, f[1:])))
     elif f[0] == 'deep': twice.append(f[1])
     elif f[0] == 'sun': sun = tuple(map(float, f[1:]))
-    elif f[0] in ('of', 'thing', 'part', 'bole', 'hole'): facts.append(f)
+    elif f[0] in ('of', 'thing', 'part', 'bole', 'hole', 'near', 'block', 'hinge'): facts.append(f)
     else: hide.append(f[1])
 hide += sorted({f[2] for f in map(str.split, open(out+'/water.txt')) if f[0] == 'water' and 'Fire' not in f[2]} - set(hide))  # water.py makes new ones
 pieces = [p for p in pieces if math.dist(p[1], focus) < reach and p[0][:4] not in skip]
@@ -67,19 +67,19 @@ for name, b in room:
     if any((x, y, z) in been for x in range(lo[0], hi[0]+1) for y in range(lo[1], hi[1]+1) for z in range(lo[2], hi[2]+1)): lit.add(name)
 print(len(lit), 'models that shadows of moving lamps can fall on')
 execs = ['#exec OBJ LOAD FILE="..\\Textures\\%s.utx" PACKAGE=%s' % (k, k) for k in packages]
-execs += ['#exec TEXTURE IMPORT NAME=Plain FILE="Textures/Plain.png" MIPS=ON LODSET=LODSET_None', '#exec TEXTURE IMPORT NAME=GrassCard FILE="Textures/GrassCard.png" MIPS=ON LODSET=LODSET_None FLAGS=2']
+execs += ['#exec TEXTURE IMPORT NAME=Plain FILE="../EnhancedArt/Textures/Plain.png" MIPS=ON LODSET=LODSET_None', '#exec TEXTURE IMPORT NAME=GrassCard FILE="../EnhancedArt/Textures/GrassCard.png" MIPS=ON LODSET=LODSET_None FLAGS=2']
 shutil.copy('art/Hull.png', src+'Textures/')
-execs += ['#exec TEXTURE IMPORT NAME=Hull FILE="Textures/Hull.png" MIPS=ON LODSET=LODSET_None']
+execs += ['#exec TEXTURE IMPORT NAME=Hull FILE="../EnhancedArt/Textures/Hull.png" MIPS=ON LODSET=LODSET_None']
 full = lambda t: {'NaliCast.wood1': 'NaliCast.Panel.wood1'}.get(t, t)  # without its group the compiler takes another package's of that name; imports.py finds such
 near = dict(Plan=.75, Leaf=.75, Rock=.75) # how much sooner than exported the lighter models come in
 for name, at, until, lods in pieces:
     flat, bare = name[:5] == 'Grass', name[:4] == 'Leaf' # no light to lay over them: grass has it in its card, bare things are drawn with their light alone
     if not flat: shutil.copy('%s/Textures/%s.png' % (out, name), src+'Textures/')
-    if not flat: execs.append('#exec TEXTURE IMPORT NAME=L%s FILE="Textures/%s.png" MIPS=OFF LODSET=LODSET_None' % (name, name))
+    if not flat: execs.append('#exec TEXTURE IMPORT NAME=L%s FILE="../EnhancedArt/Textures/%s.png" MIPS=OFF LODSET=LODSET_None' % (name, name))
     for l, groups in list(enumerate(lods))[::-1]:
         m = name + 'abc'[l]
         for e in ('.obj',) if flat else ('_uv2.obj',) if bare else ('.obj', '_uv2.obj'): shutil.copy('%s/Models/%s%s' % (out, m, e), src+'Models/')
-        execs.append('#exec MESH MODELIMPORT STATICMESH MODELFILE="Models/%s.obj" %sNAME=%s' % (m + '_uv2' * bare, '' if flat or bare else 'UV2="Models/%s_uv2.obj" ' % m, m))
+        execs.append('#exec MESH MODELIMPORT STATICMESH MODELFILE="../EnhancedArt/Models/%s.obj" %sNAME=%s' % (m + '_uv2' * bare, '' if flat or bare else 'UV2="../EnhancedArt/Models/%s_uv2.obj" ' % m, m))
         if not flat and not bare: execs.append('#exec STATICMESH UV2 MESH=%s MODE=UV2_TextureOverlay STYLE=STY_Modulated' % m)
         for i, g in enumerate(groups):
             execs.append('#exec MESHMAP SETTEXTURE MESHMAP=%s NUM=%d TEXTURE=%s' % (m, i, 'L' + name if bare else full(g[0])))
@@ -90,7 +90,7 @@ for name, at, until, lods in pieces:
     if name in lit: # once more, for the light of moving lamps: added to what is there, and shadows fall on it
         for l, groups in list(enumerate(lods))[::-1]:
             m = 'G' + name + 'abc'[l]
-            execs.append('#exec MESH MODELIMPORT STATICMESH MODELFILE="Models/%s.obj" NAME=%s' % (m[1:], m))
+            execs.append('#exec MESH MODELIMPORT STATICMESH MODELFILE="../EnhancedArt/Models/%s.obj" NAME=%s' % (m[1:], m))
             for i, g in enumerate(groups):
                 execs.append('#exec MESHMAP SETTEXTURE MESHMAP=%s NUM=%d TEXTURE=%s' % (m, i, full(g[0])))
                 execs.append('#exec STATICMESH GROUP NAME=%s INDEX=%d FLAGS="Translucent" TEX=%d SMOOTH=0' % (m, i, i))
@@ -105,7 +105,7 @@ def turn(x, y, z):  # the engine's angles for three axes
     up = (-math.sin(pitch)*math.cos(yaw), -math.sin(pitch)*math.sin(yaw), math.cos(pitch))
     roll = math.atan2(-sum(a*b for a, b in zip(y, up)), sum(a*b for a, b in zip(y, side)))
     return '(Pitch=%d,Yaw=%d,Roll=%d)' % tuple(round(a*32768/math.pi) for a in (pitch, yaw, roll))
-part_of, things, parts, boles, holes, number = {}, [], [], [], [], {}
+part_of, things, parts, boles, holes, blocks, hinges, near_only, number = {}, [], [], [], [], [], [], [], {}
 have = {p[0] for p in spare}
 owners = {f[1] for f in facts if f[0] == 'of' and f[2] in index}
 for f in facts:
@@ -119,6 +119,9 @@ for f in facts:
 for f in facts:
     if f[0] == 'of' and f[2] in index and f[1] in number: part_of[f[2]] = number[f[1]] + 1
     elif f[0] == 'bole' and (f[6] == '-1' or f[6] in number): boles.append('(P=%s,R=%s,H=%s,T=%d)' % (V(map(float, f[1:4])), f[4], f[5], number.get(f[6], -1) + 1))
+    elif f[0] == 'near' and f[1] in index: near_only.append(index[f[1]])
+    elif f[0] == 'block' and (f[8] == '-1' or f[8] in number): blocks.append('(P=%s,E=%s,Yaw=%d,T=%d)' % (V(map(float, f[1:4])), V(map(float, f[4:7])), round(float(f[7])*32768/math.pi), number.get(f[8], -1) + 1))
+    elif f[0] == 'hinge' and f[1] in number: hinges.append('(T=%d,On=%d,P=%s,X=%s,Far=%s)' % (number[f[1]] + 1, number.get(f[2], -1) + 1, V(map(float, f[3:6])), V(map(float, f[6:9])), f[9]))
     elif f[0] == 'hole': holes.append('(P=%s,Out=%s,Half=%s,Tall=%s,Deep=%s,T=%d)' % (V(map(float, f[2:5])), V(map(float, f[5:8])), f[8], f[9], f[10], number[f[1]] + 1))
 # What is in sight from each cube of the level: the sets as text, 5 models a letter; for each column of cubes the numbers of theirs, 3 letters each
 names, grid, sets, column, box = [], None, {}, {}, {}
@@ -144,11 +147,16 @@ class EnhancedPlaces extends Mutator;
 struct ThingIs { var int Of; var float Health; var int Hole; var vector P, E; var int First, Count; }; // Of: 0 wood, 1 clay, 2 staves, 3 stone. First, Count: of Q
 struct PartIs { var string N; var vector P; var rotator R; var vector H; var bool bRooted, bWood; };
 struct BoleIs { var vector P; var float R, H; var int T; }; // trees, posts, round huts: one cannot walk through them
+struct BlockIs { var vector P, E; var int Yaw, T; }; // solid with flat sides: floors, steps, rails. E: half its size
+struct HingeIs { var int T, On; var vector P, X; var float Far; }; // what opens: turns around X in P by so much. On: what it hangs on, 0 = nothing that breaks
 struct HoleIs { var vector P, Out; var float Half, Tall, Deep; var int T; }; // where a wall can give way: from its inner face on the floor outwards
 var ThingIs T[%(things)d];
 var PartIs Q[%(parts)d];
 var BoleIs B[%(boles)d];
 var HoleIs H[%(holes)d];
+var BlockIs Slab[%(blocks)d];
+var HingeIs Hinge[%(hinges)d];
+var int Inner[%(near)d]; // of A: only to be seen from near
 var string Seen[%(sets)d], Column[%(columns)d]; // what is in sight from each cube of the level
 var vector Corner;
 var int Cube, Wide, High;
@@ -171,7 +179,7 @@ defaultproperties
 	Sun=(X=%(x)g,Y=%(y)g,Z=%(z)g)
 %(rows)s
 }
-''' % dict(pieces=len(pieces), hide=len(hide), deep=len(deep), twice=len(twice), x=sun[0], y=sun[1], z=sun[2], things=len(things), parts=len(parts), boles=len(boles), holes=len(holes), sets=len(sets) + 1, columns=len(columns), rows='\n'.join(
-	['\tCorner=' + V(grid[:3]), '\tCube=%d' % grid[3], '\tWide=%d' % grid[4], '\tHigh=%d' % grid[6]] + ['\tSeen(%d)="%s"' % (n, t) for t, n in sets.items()] + ['\tColumn(%d)="%s"' % c for c in enumerate(columns)] + ['\t%s(%d)=%s' % (w, i, x) for w, l in (('T', things), ('Q', parts), ('B', boles), ('H', holes)) for i, x in enumerate(l)] +
+''' % dict(pieces=len(pieces), hide=len(hide), deep=len(deep), twice=len(twice), x=sun[0], y=sun[1], z=sun[2], things=len(things), parts=len(parts), boles=len(boles), holes=len(holes), blocks=len(blocks), hinges=len(hinges), near=len(near_only), sets=len(sets) + 1, columns=len(columns), rows='\n'.join(
+	['\tCorner=' + V(grid[:3]), '\tCube=%d' % grid[3], '\tWide=%d' % grid[4], '\tHigh=%d' % grid[6]] + ['\tSeen(%d)="%s"' % (n, t) for t, n in sets.items()] + ['\tColumn(%d)="%s"' % c for c in enumerate(columns)] + ['\t%s(%d)=%s' % (w, i, x) for w, l in (('T', things), ('Q', parts), ('B', boles), ('H', holes), ('Slab', blocks), ('Hinge', hinges), ('Inner', near_only)) for i, x in enumerate(l)] +
 	['\t' + row % (i, p[0], *p[1], part_of.get(p[0], 0), *box.get(p[0], [0]*6)) for i, p in enumerate(pieces)] + ['\t%s(%d)=(From="%s.",N=%s)' % (w, i, *h.split('.')) for w, l in (('Hide', hide), ('Deep', deep)) for i, h in enumerate(l)])))
 print(len(pieces), 'models', len(packages), 'packages', len(execs), 'commands')

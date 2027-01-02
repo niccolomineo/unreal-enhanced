@@ -31,7 +31,8 @@ So far it has only been tried on a Mac with Apple silicon, with version 227k.
 ## What changes in NyLeve's Falls
 
 - **Rock and ground**: the cliffs, slopes and caves have real relief instead of large flat faces.
-- **Places**: the Nali villages, the insides of the houses, the mine and the crashed ship are rebuilt in detail.
+- **Places**: the Nali villages, the insides of the houses, the mine and the crashed ship are rebuilt in detail, and things are as big as they should be next to a person.
+- **Villages to explore**: the huts and granaries have doors that open as you come near, and somebody's life inside. The two big houses have a loft, a lookout stands over the upper village, and the chests hold something small for whoever opens them.
 - **Water**: the lakes ripple, mirror the cliffs and foam along the banks; the falls throw up spray and mist. Under water it is murky, with shafts of light.
 - **Plants**: grass, ferns, bushes, creepers and trees around the upper village.
 - **Light**: every model carries its own light and shade. Shots, explosions and lamps that move light up what is near them.
@@ -58,7 +59,7 @@ The new models and their light are worked out from the original map by a separat
 | `tools/` | From the map to the finished packages. The second line of each script says what it does |
 | `exporter/` | The tool that works out the models, as a patch for [Surreal Engine](https://github.com/dpjudas/SurrealEngine) at commit `a09dd007` |
 
-Nothing that comes from the game is in this repository, and neither are the models, because they are derived from its map. To build them you need the game, OldUnreal's 227 for Linux (its compiler makes the packages, in a Docker container) and a Mac, where the tools were written and tested:
+Nothing that comes from the game is in this repository, and neither are the models, because they are derived from its map. To build them you need a Mac, the game, and OldUnreal's 227 app for the Mac, whose own compiler makes the packages:
 
 ```sh
 # the exporter
@@ -77,7 +78,7 @@ tools/env.sh && tools/lake.sh
 tools/package.sh
 ```
 
-`tools/lucc.sh` shows where it expects the Linux copy of the game (`lin/`) and the name of the container image.
+`tools/ucc.sh` shows where it expects the app (`Unreal.app`) and a home folder with the game's files (`home/`).
 
 Most of the code was written with Claude, an AI model.
 

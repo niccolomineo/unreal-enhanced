@@ -3631,10 +3631,10 @@ index 00000000..f5fff46b
 +}
 diff --git a/SurrealEngine/Render/ModExport.cpp b/SurrealEngine/Render/ModExport.cpp
 new file mode 100644
-index 00000000..0a96842b
+index 00000000..f3c69f5e
 --- /dev/null
 +++ b/SurrealEngine/Render/ModExport.cpp
-@@ -0,0 +1,1354 @@
+@@ -0,0 +1,1361 @@
 +#include "Precomp.h"
 +#include "ModExport.h"
 +#include "NaturalRock.h"
@@ -4367,6 +4367,7 @@ index 00000000..0a96842b
 +					const float lush = clamp((grass - 0.35f) * 2.5f, 0.0f, 1.0f) * clamp(0.75f + 1.1f * NaturalRock::Noise(flat * (1.0f / 170.0f)) + 0.4f * NaturalRock::Noise(flat * (1.0f / 45.0f)), 0.0f, 1.2f);
 +					if (lush < random() * 0.6f || random() < 0.1f) continue;
 +					const vec3 root = at(source.Smooth) + at(source.Way) * NaturalRock::At(flat, g, 2, false).Height - up * 1.5f;
++					if (std::any_of(terrain.Plants.Rooms.begin(), terrain.Plants.Rooms.end(), [&](const vec4& r) { return length((root - r.xyz()).xy()) < r.w && std::abs(root.z - r.z) < 80.0f; })) continue;
 +					const float turn = random() * 6.2831853f, tall = (15.0f + 17.0f * random()) * (0.6f + 0.4f * lush), wide = 17.0f + 9.0f * random(), lean = 5.0f * (random() - 0.5f), chance = random();
 +					const vec3 across(std::cos(turn) * wide, std::sin(turn) * wide, 0.0f), over(-std::sin(turn) * lean, std::cos(turn) * lean, tall);
 +					const vec3 corners[4] = { root - across, root + across, root - across + over, root + across + over };
@@ -4652,14 +4653,16 @@ index 00000000..0a96842b
 +	// Plants and what people made
 +	struct Of { int Thing, Bunch; };
 +	std::vector<Of> of;
++	std::vector<int> near; // bunches that are only to be seen from near
 +	{
 +		struct Bunch { const uint32_t* First; uint32_t Count, Solid; UTexture* Texture; vec3 Around; const NaturalPlants::Part* Part = nullptr; std::string Name; bool Breached = false; };
 +		std::vector<Bunch> bunches;
 +		const float reach = 3200.0f;
 +		for (const NaturalPlants::Clump& clump : terrain.Plants.Clumps)
 +		{
-+			if (clump.Count[1] && clump.Moves != TerrainDraw::School && length(clump.Box.center() - focus) - length(clump.Box.extents()) < (clump.Metal || clump.Thing >= 0 ? 9000.0f : reach))
++			if (clump.Count[1] && clump.Moves != TerrainDraw::School && length(clump.Box.center() - focus) - length(clump.Box.extents()) < (clump.Made ? 9000.0f : reach))
 +			{
++				if (clump.Near) near.push_back((int)bunches.size());
 +				if (clump.Thing >= 0) of.push_back({ clump.Thing, (int)bunches.size() });
 +				bunches.push_back({ &Simple[clump.First[1] - Indices.size()], clump.Count[1], clump.Solid, clump.Texture, clump.Ambient });
 +			}
@@ -4980,7 +4983,11 @@ index 00000000..0a96842b
 +			list += line;
 +		}
 +	}
-+	for (const NaturalPlants::Bole& b : terrain.Plants.Boles) { char line[160]; snprintf(line, sizeof(line), "bole %.1f %.1f %.1f %.1f %.1f %d\n", b.Foot.x, b.Foot.y, b.Foot.z, b.Radius, b.Tall, b.Thing); list += line; }
++	for (int b : near)
++		for (const char* kind : { "Plant", "Leaf" }) { char line[40]; snprintf(line, sizeof(line), "near %s%04d\n", kind, b); list += line; }
++	for (const NaturalPlants::Block& b : terrain.Plants.Blocks) { char line[200]; snprintf(line, sizeof(line), "block %.1f %.1f %.1f %.1f %.1f %.1f %.5f %d\n", b.Middle.x, b.Middle.y, b.Middle.z, b.Half.x, b.Half.y, b.Half.z, b.Turn, b.Thing); list += line; }
++	for (const NaturalPlants::Hinge& h : terrain.Plants.Hinges) { char line[200]; snprintf(line, sizeof(line), "hinge %d %d %.1f %.1f %.1f %.5f %.5f %.5f %.3f\n", h.Thing, h.With, h.At.x, h.At.y, h.At.z, h.Axis.x, h.Axis.y, h.Axis.z, h.Angle); list += line; }
++	for (const NaturalPlants::Bole& b : terrain.Plants.Boles) if (!b.Grown || length(b.Foot - focus) < 3200.0f) { char line[160]; snprintf(line, sizeof(line), "bole %.1f %.1f %.1f %.1f %.1f %d\n", b.Foot.x, b.Foot.y, b.Foot.z, b.Radius, b.Tall, b.Thing); list += line; }
 +	for (const NaturalPlants::Hole& h : terrain.Plants.Holes) { char line[240]; snprintf(line, sizeof(line), "hole %d %.2f %.2f %.2f %.5f %.5f %.5f %.1f %.1f %.2f\n", h.Thing, h.Foot.x, h.Foot.y, h.Foot.z, h.Out.x, h.Out.y, h.Out.z, h.Half, h.Tall, h.Deep); list += line; }
 +	for (const std::string& name : deep) list += "deep " + name + "\n";
 +	for (const std::string& name : hidden) list += "hide " + name + "\n";
@@ -5833,10 +5840,10 @@ index 00000000..69a0e08c
 +}
 diff --git a/SurrealEngine/Render/NaturalCraft.h b/SurrealEngine/Render/NaturalCraft.h
 new file mode 100644
-index 00000000..2d51e1eb
+index 00000000..3ba6fd94
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalCraft.h
-@@ -0,0 +1,582 @@
+@@ -0,0 +1,723 @@
 +#pragma once
 +
 +#include "NaturalGround.h"
@@ -5846,7 +5853,7 @@ index 00000000..2d51e1eb
 +static const vec4 Plain(0.0f, 0.0f, 0.0f, 0.0f);
 +static const vec3 Oak(1.0f, 0.95f, 0.88f), OldOak(0.62f, 0.58f, 0.54f), Charred(0.10f, 0.095f, 0.09f), Hay(0.34f, 0.27f, 0.135f), OldHay(0.225f, 0.19f, 0.125f), Hemp(0.22f, 0.17f, 0.10f), Iron(0.06f, 0.058f, 0.055f), Clay(0.36f, 0.17f, 0.085f);
 +
-+inline const vec3 Candles[] = { vec3(2598.0f, -12676.0f, -5691.3f), vec3(2726.0f, -12404.0f, -5640.5f) }; // where the light of those in the lower house is: on its table, over its hearth
++inline const vec3 Candles[] = { vec3(2598.0f, -12676.0f, -5691.3f), vec3(2726.0f, -12404.0f, -5640.5f), vec3(2679.0f, -12119.0f, -5615.5f) }; // where the light of those in the lower house is: on its table, over its hearth, in its loft
 +
 +struct NaturalPlants::Craft
 +{
@@ -6195,6 +6202,87 @@ index 00000000..2d51e1eb
 +			To.Lattice(first, face == 2 ? 1 : rows, sides, face == 2 ? 1 : 2, 2);
 +		}
 +	}
++	// The same with a doorway in it, for one to walk in. in = how far its inner face is from the middle, top = how high that goes, within = its colour (black = not seen)
++	struct Shell { float Door, Gap, Lintel; vec2 Unit; float Rough; };
++	void HutShell(const vec3& foot, float r, const std::function<float(float)>& tall, float in, float top, const Shell& k, const vec3& tint, const vec3& within, bool ruined)
++	{
++		const float turns = std::max(std::round(6.2831853f * r * k.Unit.x), 1.0f);
++		const bool inside = within.x > 0.0f;
++		auto point = [&](float a, float z, bool inner, const vec3& n, float extra)
++		{
++			const float up = z / 160.0f, t = tall(a);
++			const vec3 out(std::cos(a), std::sin(a), 0.0f), p = foot + out * (inner ? in : r * (1.05f - 0.07f * up)) + Up * z;
++			const float bump = k.Rough * (2.2f * NaturalRock::Noise(p * 0.055f) + NaturalRock::Noise(p * 0.17f));
++			float dark = Ramp(-6.0f, 34.0f, z) * (inner ? 0.25f : 0.45f) + (inner ? 0.75f : 0.55f);
++			if (ruined) dark *= mix(1.0f, 0.16f, Ramp(-0.15f, 0.45f, NaturalRock::Noise(p * 0.016f + vec3(5.0f)) + z / t * 0.45f)); // soot
++			else dark *= 1.0f - 0.5f * Ramp(t - 34.0f, t - 4.0f, z); // under the eaves
++			To.Add(p + out * bump, n.z > 5.0f ? out * (inner ? -1.0f : 1.0f) : n, vec4((inner && inside ? within : tint) * dark, 0.0f), vec2(turns * a / 6.2831853f + extra, z * k.Unit.y));
++		};
++		auto patch = [&](float a0, float a1, int sides, int rows, bool inner, float from)
++		{
++			const uint32_t first = (uint32_t)To.Vertices.size();
++			for (int i = 0; i <= rows; i++)
++				for (int s = 0; s <= sides; s++)
++				{
++					const float a = mix(a0, a1, (float)s / sides), high = inner && !ruined ? top : tall(a);
++					point(a, mix(std::min(from, high), high, (float)i / rows), inner, Up * 9.0f, 0.0f);
++				}
++			To.Lattice(first, rows, sides, rows % 2 ? 1 : 2, sides % 2 ? 1 : 2);
++		};
++		const float a0 = k.Door + k.Gap, a1 = k.Door - k.Gap + 6.2831853f;
++		for (bool inner : { false, true })
++		{
++			if (inner && !inside) break;
++			patch(a0, a1, 52, 12, inner, -14.0f);
++			if (tall(k.Door) > k.Lintel) patch(k.Door - k.Gap, a0, 4, 2, inner, k.Lintel);
++		}
++		for (float a : { a0, a1 }) // the sides of the doorway
++		{
++			const uint32_t first = (uint32_t)To.Vertices.size();
++			const vec3 n = vec3(-std::sin(a), std::cos(a), 0.0f) * (a == a0 ? -1.0f : 1.0f);
++			for (int i = 0; i <= 6; i++)
++				for (bool inner : { false, true })
++					point(a, mix(-14.0f, std::min(k.Lintel, tall(a)), i / 6.0f), inner, n, inner ? 13.0f * k.Unit.x : 0.0f);
++			To.Lattice(first, 6, 1, 2, 1);
++		}
++		if (ruined) // the top of it
++		{
++			const uint32_t first = (uint32_t)To.Vertices.size();
++			for (bool inner : { false, true })
++				for (int s = 0; s <= 52; s++) { const float a = mix(a0, a1, s / 52.0f); point(a, tall(a), inner, Up, 0.0f); To.Vertices.back().UV.y += inner ? 0.1f : 0.0f; }
++			To.Lattice(first, 1, 52, 1, 2);
++		}
++	}
++	// What one sees of a round roof from below. in = where the wall meets it
++	void HutRoof(const vec3& foot, float r, float in, float eaves, float tip, const vec3& tone)
++	{
++		auto at = [&](float a, float q, float under) { return foot + vec3(std::cos(a) * q, std::sin(a) * q, tip - (tip - eaves) * q / r - under); };
++		const uint32_t first = (uint32_t)To.Vertices.size();
++		for (int i = 0; i <= 6; i++)
++			for (int k = 0; k <= 40; k++)
++			{
++				const float a = k * 0.1570796f, q = mix(2.0f, in + 8.0f, i / 6.0f);
++				To.Add(at(a, q, 5.0f), Unit(vec3(-std::cos(a) * (tip - eaves), -std::sin(a) * (tip - eaves), -r)), vec4(tone * (0.30f + 0.35f * i / 6.0f), 0.0f), Bare(0.5f));
++			}
++		To.Lattice(first, 6, 40, 2, 2);
++		for (int i = 0; i < 700; i++)
++		{
++			const float a = R(0.0f, 6.2831853f), q = (in + 6.0f) * std::sqrt(R(0.03f, 1.0f));
++			const vec3 p = at(a, q, 5.5f), n = Unit(vec3(-std::cos(a) * (tip - eaves), -std::sin(a) * (tip - eaves), -r));
++			Straw(p, Unit(at(a, q + 1.0f, 5.5f) - p), n, R(14.0f, 26.0f), R(1.0f, 2.2f), StrawColor(tone) * (0.35f + 0.4f * q / in), R(0.5f, 3.0f));
++		}
++		for (int i = 0; i < 12; i++)
++		{
++			const float a = i * 0.5235988f + 0.26f;
++			Pole(at(a, in + 4.0f, 9.0f), at(a, 4.0f, 9.0f), 2.8f, 2.0f, OldOak * 0.8f, 0.01f);
++		}
++		for (float q : { in - 1.0f, in * 0.5f }) // what holds them together
++		{
++			std::vector<vec4> ring;
++			for (int k = 0; k <= 24; k++) ring.push_back(vec4(at(k * 0.2617994f, q, 12.5f), 1.7f));
++			Turn(ring, 7, Plank(0.3f), OldOak * 0.8f);
++		}
++	}
 +	void Cone(const vec3& foot, float r, float eaves, float tip, const vec3& tone)
 +	{
 +		const float slope = length(vec2(r, tip - eaves));
@@ -6220,19 +6308,77 @@ index 00000000..2d51e1eb
 +		To.Look = Bare(0.9f);
 +		To.Tube({ vec4(foot + Up * (tip + 4.0f), 6.5f), vec4(foot + Up * (tip + 7.0f), 7.2f), vec4(foot + Up * (tip + 10.0f), 6.2f) }, 10, Hemp, 0.0f);
 +	}
-+	void Door(const vec3& foot, const vec3& out, float tall, const vec3& tint)
++	static constexpr float DoorHalf = 24.5f; // half of what it leaves free: a Nali is 48 across
++	void DoorFrame(const vec3& foot, const vec3& out, float tall, const vec3& tint)
 +	{
 +		const vec3 side(-out.y, out.x, 0.0f);
 +		for (float s : { -1.0f, 1.0f })
-+			Beam(foot + side * (s * 25.0f) + out * 2.0f - Up * 6.0f, foot + side * (s * 24.0f) - out * 1.0f + Up * (tall + 5.0f), out, 7.5f, 11.0f, tint * 0.9f);
-+		Beam(foot + side * -32.0f + Up * (tall + 7.0f), foot + side * 32.0f + Up * (tall + 7.0f), out, 9.0f, 12.0f, tint * 0.9f);
++			Beam(foot + side * (s * (DoorHalf + 3.6f)) + out * 2.0f - Up * 6.0f, foot + side * (s * (DoorHalf + 3.2f)) - out * 1.0f + Up * (tall + 5.0f), out, 7.0f, 15.0f, tint * 0.9f);
++		Beam(foot + side * -(DoorHalf + 9.0f) + Up * (tall + 4.0f), foot + side * (DoorHalf + 9.0f) + Up * (tall + 4.0f), out, 8.0f, 16.0f, tint * 0.9f);
++	}
++	void DoorLeaf(const vec3& foot, const vec3& out, float tall, const vec3& tint)
++	{
++		const vec3 side(-out.y, out.x, 0.0f);
++		const float wide = DoorHalf * 2.0f / 5.0f;
 +		for (int i = 0; i < 5; i++)
-+			Beam(foot + side * (i * 8.8f - 17.6f) + Up * 1.0f - out * 1.0f, foot + side * (i * 8.8f - 17.6f) + Up * (tall + R(0.0f, 2.0f)) - out * 3.5f, out, 8.4f, 3.0f, tint * R(0.8f, 1.1f));
-+		for (float h : { 0.2f, 0.78f })
-+			Beam(foot + side * -21.0f + Up * (tall * h) + out * 1.3f, foot + side * 21.0f + Up * (tall * h) + out * 1.3f - out * 0.5f, out, 7.0f, 2.4f, tint * 0.7f);
-+		Turn({ vec4(foot + side * 14.0f + Up * (tall * 0.5f), 2.2f), vec4(foot + side * 14.0f + Up * (tall * 0.5f) + out * 5.0f, 1.8f) }, 6, Plain, Iron);
-+		for (int i = 0; i < 2; i++)
-+			To.Stone(foot + out * (20.0f + i * 26.0f) + side * R(-5.0f, 5.0f) + Up * 0.5f, vec3(20.0f, 13.0f, 4.0f), Chance);
++			Beam(foot + side * (wide * (i - 2.0f)) + Up * 1.5f, foot + side * (wide * (i - 2.0f)) + Up * (tall - R(0.5f, 2.0f)), out, wide - 0.3f, 2.4f, tint * R(0.8f, 1.1f));
++		for (float h : { 0.18f, 0.80f })
++			for (float s : { -1.0f, 1.0f })
++				Beam(foot + side * (1.0f - DoorHalf) + Up * (tall * h) + out * (s * 1.9f), foot + side * (DoorHalf - 1.0f) + Up * (tall * h) + out * (s * 1.9f), out * s, 6.5f, 1.5f, tint * 0.7f);
++		for (float s : { -1.0f, 1.0f }) // a ring to pull
++		{
++			std::vector<vec4> ring;
++			for (int k = 0; k <= 10; k++) ring.push_back(vec4(foot - side * (DoorHalf - 6.0f) + side * (2.3f * std::sin(k * 0.6283f)) + Up * (tall * 0.5f - 2.3f + 2.3f * std::cos(k * 0.6283f)) + out * (s * 2.0f), 0.35f));
++			Turn(ring, 5, Plain, Iron * 1.6f);
++		}
++	}
++	// Cloth over a box: down on the sides too. x = along it, half its size each way
++	void Blanket(const vec3& top, const vec3& x, const vec3& y, float along, float across, float drop, const std::function<vec3(float, float)>& dye)
++	{
++		const float seed = R(0.0f, 50.0f);
++		Fold(30, 34, [=](float s, float t)
++		{
++			const float q = (0.5f - s) / 0.33f, over = std::max((std::abs(q) - 1.0f) / 0.515f, 0.0f), a = along * (2.0f * t - 1.0f), wave = 0.6f * std::sin(a * 0.23f + seed) + 0.4f * std::sin(a * 0.51f + 2.0f * seed);
++			const float b = q > 0.0f ? 1.0f : -1.0f, side = std::min(std::abs(q), 1.0f) * across + over * (2.8f + 0.9f * wave);
++			const vec3 p = x * a + y * (b * side);
++			return top + p + Up * (1.0f + 0.5f * NaturalRock::Noise(p * 0.09f + vec3(seed)) - over * drop * (1.0f + 0.12f * wave));
++		}, [=](float s, float t) { return vec2(s * 1.4f, t * 1.6f); }, dye);
++	}
++	// Filled with straw or feathers, with the dent of who lay on it. x = along it, half its size each way. Its skin is cloth
++	void Cushion(const vec3& o, const vec3& x, const vec3& y, float along, float across, float thick, const vec3& tint)
++	{
++		for (float side : { 1.0f, -1.0f })
++			Fold(12, 16, [=](float s, float t) { const float u = 2.0f * s - 1.0f, v = 2.0f * t - 1.0f, full = std::pow(std::max((1.0f - u * u * u * u) * (1.0f - v * v * v * v), 0.0f), 0.45f), dent = 0.22f * thick * std::exp(-4.0f * (u * u + v * v)); return o + x * (along * u) + y * (across * v) + Up * (thick * 0.5f + side * (thick * 0.5f * full) - (side > 0.0f ? dent : 0.0f)); }, [=](float s, float t) { return vec2(s * along / 30.0f, t * across / 37.0f); }, [=](float, float) { return tint; });
++	}
++	void Ball(const vec3& p, float r, const vec3& color) { Turn({ vec4(p - Up * r, 0.1f), vec4(p - Up * (r * 0.87f), r * 0.5f), vec4(p - Up * (r * 0.5f), r * 0.87f), vec4(p, r), vec4(p + Up * (r * 0.5f), r * 0.87f), vec4(p + Up * (r * 0.87f), r * 0.5f), vec4(p + Up * (r * 0.96f), 0.1f) }, r < 2.5f ? 8 : 12, Plain, color, r * 0.05f); }
++	void Candle(const vec3& foot, float tall, bool lit)
++	{
++		Turn({ vec4(foot, 1.7f), vec4(foot + Up * 0.5f, 2.7f), vec4(foot + Up * 1.0f, 2.9f), vec4(foot + Up * 0.6f, 2.5f), vec4(foot + Up * 0.5f, 0.1f) }, 12, Plain, Clay * 0.8f);
++		Turn({ vec4(foot + Up * 0.5f, 1.3f), vec4(foot + Up * 1.2f, 0.9f), vec4(foot + Up * (tall - 0.3f), 0.8f), vec4(foot + Up * tall, 0.6f), vec4(foot + Up * (tall - 0.3f), 0.1f) }, 8, Plain, vec3(0.62f, 0.55f, 0.40f), 0.15f, 1.0f);
++		Turn({ vec4(foot + Up * (tall - 0.3f), 0.12f), vec4(foot + Up * (tall + 0.6f), 0.1f) }, 4, Plain, vec3(0.01f));
++		if (!lit) return;
++		Metal = 2.0f;
++		Turn({ vec4(foot + Up * (tall + 0.3f), 0.1f), vec4(foot + Up * (tall + 0.9f), 0.5f), vec4(foot + Up * (tall + 1.5f), 0.45f), vec4(foot + Up * (tall + 2.9f), 0.04f) }, 7, Plain, vec3(3.4f, 2.0f, 0.62f));
++		Metal = 0.0f;
++	}
++	void Mat(const vec3& o, const vec3& x, const vec3& y, float along, float across) // of reeds
++	{
++		const int count = (int)(along * 2.0f / 1.5f);
++		for (int i = 0; i < count; i++)
++		{
++			const float u = along * (2.0f * (i + 0.5f) / count - 1.0f);
++			Turn({ vec4(o + x * u - y * (across + R(-1.5f, 1.5f)) + Up * 0.7f, 0.8f), vec4(o + x * u + Up * R(0.6f, 1.1f), 0.85f), vec4(o + x * u + y * (across + R(-1.5f, 1.5f)) + Up * 0.7f, 0.8f) }, 5, Plain, (i / 5 % 3 == 1 ? vec3(0.20f, 0.10f, 0.05f) : Hay) * R(0.6f, 0.95f));
++		}
++	}
++	void Herbs(const vec3& top, int kind) // a bundle that hangs to dry
++	{
++		const vec3 end = top - Up * R(8.0f, 14.0f);
++		Turn({ vec4(top, 0.3f), vec4(end, 0.4f) }, 4, Plain, Hemp);
++		for (int k = 0; k < 14; k++)
++		{
++			To.Look = Bare(0.9f);
++			To.Leaf(end, Unit(Scatter(Chance) * 0.45f - Up), Unit(Scatter(Chance) + Up * 0.2f), R(11.0f, 18.0f), 0.2f, false, mix(vec3(0.18f, 0.21f, 0.09f), vec3(0.32f, 0.16f, 0.12f), kind % 2 ? R() : 0.2f * R()), 0.0f, 0.8f);
++		}
 +	}
 +	void Window(const vec3& at, const vec3& out, const vec3& up, const vec3& tint, bool lit)
 +	{
@@ -6401,6 +6547,7 @@ index 00000000..2d51e1eb
 +	uint32_t Chance;
 +	UTexture* Steel = nullptr; // a skin that is not wood
 +	int Thing = -1; // what is made now belongs to it: NaturalPlants::Breaks
++	bool Near = false; // and is only to be seen from near
 +
 +	float R(float lo = 0.0f, float hi = 1.0f) { return lo + (hi - lo) * Random(Chance); }
 +	void Make(const vec3& at, UTexture* skin, const vec3& n, bool indoors, std::function<void(Craft&)> how)
@@ -6415,16 +6562,17 @@ index 00000000..2d51e1eb
 +		seed.Skin = skin;
 +		seed.Indoors = indoors;
 +		seed.Thing = Thing;
++		seed.Near = Near;
 +		seed.Make = [how, steel = skin && skin == Steel](NaturalPlants& to, uint32_t& c) { Craft craft(to, c); craft.Grain = steel ? 1.0f / 190.0f : 0.0f; how(craft); };
 +		Seeds.push_back(std::move(seed));
 +	}
 +};
 diff --git a/SurrealEngine/Render/NaturalGround.h b/SurrealEngine/Render/NaturalGround.h
 new file mode 100644
-index 00000000..fccb9ce3
+index 00000000..943c2c9a
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalGround.h
-@@ -0,0 +1,224 @@
+@@ -0,0 +1,225 @@
 +#pragma once
 +
 +#include "NaturalPlants.h"
@@ -6485,6 +6633,7 @@ index 00000000..fccb9ce3
 +	UTexture* Skin = nullptr;
 +	bool Indoors = false, Casts = true; // Casts: a shadow
 +	int Thing = -1; // of those that can break
++	bool Near = false; // only to be seen from near
 +};
 +
 +// The rock as it is now, found from any point near it
@@ -6651,10 +6800,10 @@ index 00000000..fccb9ce3
 +}
 diff --git a/SurrealEngine/Render/NaturalGrowth.cpp b/SurrealEngine/Render/NaturalGrowth.cpp
 new file mode 100644
-index 00000000..5879940b
+index 00000000..7c9bd83d
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalGrowth.cpp
-@@ -0,0 +1,1147 @@
+@@ -0,0 +1,1158 @@
 +#include "Precomp.h"
 +#include "NaturalPlants.h"
 +#include "NaturalGround.h"
@@ -7588,7 +7737,7 @@ index 00000000..5879940b
 +
 +	for (const Seed& seed : seeds)
 +		if (seed.Kind == Seed::Stone && seed.Size > 20.0f)
-+			Boles.push_back({ seed.Where.Place - Up * 10.0f, seed.Size * 0.72f, seed.Size * 0.6f + 10.0f });
++			Boles.push_back({ seed.Where.Place - Up * 10.0f, seed.Size * 0.72f, seed.Size * 0.6f + 10.0f, -1, true });
 +
 +	// Trees keep some distance from each other
 +	std::vector<vec4> trees;
@@ -7604,7 +7753,7 @@ index 00000000..5879940b
 +			trees.push_back(vec4(seed.Where.Flat, room));
 +			if (seed.Where.Normal.z > 0.6f && seed.Rough < 2)
 +			{
-+				Boles.push_back({ seed.Where.Place, isPalm ? 11.0f * seed.Size : seed.Size * 0.034f, isPalm ? 200.0f : seed.Size * 0.4f });
++				Boles.push_back({ seed.Where.Place, isPalm ? 11.0f * seed.Size : seed.Size * 0.034f, isPalm ? 200.0f : seed.Size * 0.4f, -1, true });
 +				Crowns.push_back(seed.Where.Place + Up * (isPalm ? 155.0f * seed.Size : seed.Size * 0.8f));
 +			}
 +		}
@@ -7612,14 +7761,14 @@ index 00000000..5879940b
 +	}
 +
 +	// Neighbours are drawn together
-+	struct Group { uint64_t Place; const UTexture* Skin; int Moves; bool Indoors, Casts; int Thing; auto operator<=>(const Group&) const = default; };
++	struct Group { uint64_t Place; const UTexture* Skin; int Moves; bool Indoors, Casts; int Thing; bool Near; auto operator<=>(const Group&) const = default; };
 +	std::map<Group, std::vector<const Seed*>> groups;
 +	size_t kinds[4][13] = {};
 +	for (const Seed& seed : kept)
 +	{
 +		kinds[seed.Rough][seed.Kind]++;
 +		const int moves = seed.Kind == Seed::Fish ? TerrainDraw::School : seed.Kind != Seed::Lilies && terrain.Water.DepthOf(seed.Where.Flat) > 25.0f ? TerrainDraw::InWater : TerrainDraw::InWind;
-+		groups[{ seed.Thing < 0 ? KeyOf(seed.Where.Flat, ClumpCell) : 0, seed.Skin, moves, seed.Indoors, seed.Casts, seed.Thing }].push_back(&seed);
++		groups[{ seed.Thing < 0 ? KeyOf(seed.Where.Flat, ClumpCell) : 0, seed.Skin, moves, seed.Indoors, seed.Casts, seed.Thing, seed.Near }].push_back(&seed);
 +	}
 +	struct Work { const std::vector<const Seed*>* Seeds; UTexture* Texture; NaturalPlants Made; Clump Result; std::vector<Part> Parts; };
 +	std::vector<Work> works;
@@ -7628,6 +7777,8 @@ index 00000000..5879940b
 +		works.push_back({ &it.second, const_cast<UTexture*>(it.first.Skin), {}, {} });
 +		works.back().Result.Moves = it.first.Moves;
 +		works.back().Result.Thing = it.first.Thing;
++		works.back().Result.Near = it.first.Near;
++		works.back().Result.Made = std::any_of(it.second.begin(), it.second.end(), [](const Seed* seed) { return seed->Kind == Seed::Made; });
 +	}
 +	std::atomic<int> dropped{ 0 };
 +	Solid solid; // of what people made, for the plants to keep out of
@@ -7796,6 +7947,15 @@ index 00000000..5879940b
 +			const vec2 along = (way.second - way.first).xy(), to = (bole.Foot - way.first).xy();
 +			const float t = clamp(dot(to, along) / std::max(dot(along, along), 0.01f), 0.0f, 1.0f), z = mix(way.first.z, way.second.z, t);
 +			return length(to - along * t) < bole.Radius + 17.0f && bole.Foot.z < z + 39.0f && bole.Foot.z + bole.Tall > z - 14.0f;
++		}) || std::any_of(Blocks.begin(), Blocks.end(), [&](const Block& block)
++		{
++			const vec3 x(std::cos(block.Turn), std::sin(block.Turn), 0.0f), y(-x.y, x.x, 0.0f);
++			for (float t = 0.0f; t <= 1.0f; t += 0.02f)
++			{
++				const vec3 d = mix(way.first, way.second, t) - block.Middle;
++				if (std::abs(dot(d, x)) < block.Half.x + 17.0f && std::abs(dot(d, y)) < block.Half.y + 17.0f && d.z > -block.Half.z - 39.0f && d.z < block.Half.z + 14.0f) return true;
++			}
++			return false;
 +		});
 +	});
 +	fprintf(stderr, "Remaster: %zu eyes, %zu of %zu regions seen; %zu things one cannot walk through, in %zu of %zu ways; %d plants left out that grew through something\n", eyes.size(), seen, regions.size(), Boles.size(), shut, ground.Ways.size(), dropped.load());
@@ -7804,15 +7964,15 @@ index 00000000..5879940b
 +}
 diff --git a/SurrealEngine/Render/NaturalHome.cpp b/SurrealEngine/Render/NaturalHome.cpp
 new file mode 100644
-index 00000000..44970c0f
+index 00000000..804e564f
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalHome.cpp
-@@ -0,0 +1,468 @@
+@@ -0,0 +1,483 @@
 +#include "Precomp.h"
 +#include "NaturalCraft.h"
 +
 +// The insides of the two houses. It is the same room twice: one is lived in, the other was sacked, and then some of the crew hid there.
-+// Around what the map has in it: f = towards the door from the middle of the room, s = to the left of who looks that way, h = above the floor.
++// A person of the game is 78 units tall: a metre is 43 of them. Around what the map has in it: f = towards the door from the middle of the room, s = to the left of who looks that way, h = above the floor.
 +
 +void NaturalPlants::Furnish(Site& site, const vec3& middle, const vec3& front, bool lived, UTexture* wood, UTexture* cloth, UTexture* rock)
 +{
@@ -7822,38 +7982,14 @@ index 00000000..44970c0f
 +	auto make = [&](float f, float s, float h, UTexture* skin, std::function<void(Craft&)> how) { site.Make(at(f, s, h), skin, Up, true, std::move(how)); };
 +	auto solid = [&](float f, float s, float r, float tall) { Boles.push_back({ at(f, s, -20.0f), r, tall + 20.0f, site.Thing }); };
 +
-+	// Cloth over a box: down on the sides too. x = along it, half its size each way
-+	auto blanket = [](Craft& c, const vec3& top, const vec3& x, const vec3& y, float along, float across, float drop, const std::function<vec3(float, float)>& dye)
-+	{
-+		const float seed = c.R(0.0f, 50.0f);
-+		c.Fold(30, 34, [=](float s, float t)
-+		{
-+			const float q = (0.5f - s) / 0.33f, over = std::max((std::abs(q) - 1.0f) / 0.515f, 0.0f), a = along * (2.0f * t - 1.0f), wave = 0.6f * std::sin(a * 0.23f + seed) + 0.4f * std::sin(a * 0.51f + 2.0f * seed);
-+			const float b = q > 0.0f ? 1.0f : -1.0f, side = std::min(std::abs(q), 1.0f) * across + over * (2.8f + 0.9f * wave);
-+			const vec3 p = x * a + y * (b * side);
-+			return top + p + Up * (1.0f + 0.5f * NaturalRock::Noise(p * 0.09f + vec3(seed)) - over * drop * (1.0f + 0.12f * wave));
-+		}, [=](float s, float t) { return vec2(s * 1.4f, t * 1.6f); }, dye);
-+	};
-+	auto sphere = [](Craft& c, const vec3& p, float r, const vec3& color) { c.Turn({ vec4(p - Up * r, 0.1f), vec4(p - Up * (r * 0.87f), r * 0.5f), vec4(p - Up * (r * 0.5f), r * 0.87f), vec4(p, r), vec4(p + Up * (r * 0.5f), r * 0.87f), vec4(p + Up * (r * 0.87f), r * 0.5f), vec4(p + Up * (r * 0.96f), 0.1f) }, 12, Plain, color, r * 0.05f); };
 +	auto trunk = [=](Craft& c, const vec3& a, const vec3& b, float r) // to sit on: with its bark, and its years on top
 +	{
 +		const vec3 way = Unit(b - a);
 +		c.Turn({ vec4(a, r * 1.06f), vec4(mix(a, b, 0.3f), r), vec4(mix(a, b, 0.6f), r * 0.98f), vec4(mix(a, b, 0.93f), r), vec4(mix(a, b, 0.985f), r * 0.98f), vec4(b, r * 0.93f) }, 28, vec4(0.0f, 2.0f, c.R(), 1.0f / 105.0f), timber * 0.8f, 1.1f);
-+		for (int i = 0; i < 9; i++)
++		for (int i = 0; i < 22; i++) // a dark line after each pale year, some of them wide and some narrow
 +			for (float end : { 0.0f, 1.0f })
-+				c.Disc(mix(a, b, end) + way * ((end * 2.0f - 1.0f) * 0.05f * i), way * (end * 2.0f - 1.0f), r * (0.93f - 0.1f * i), (i % 2 ? vec3(0.30f, 0.20f, 0.11f) : vec3(0.44f, 0.31f, 0.18f)) * (lived ? 1.0f : 0.6f), (i % 2 ? vec3(0.26f, 0.17f, 0.09f) : vec3(0.40f, 0.28f, 0.16f)) * (lived ? 1.0f : 0.6f), 28);
++				c.Disc(mix(a, b, end) + way * ((end * 2.0f - 1.0f) * 0.05f * i), way * (end * 2.0f - 1.0f), r * (0.93f - 0.042f * (i - i % 2 * c.R(0.2f, 0.6f))), (i % 2 ? vec3(0.37f, 0.26f, 0.145f) : vec3(0.31f, 0.21f, 0.115f)) * (c.R(0.92f, 1.06f) * (lived ? 1.0f : 0.6f)), (i % 2 ? vec3(0.35f, 0.24f, 0.135f) : vec3(0.28f, 0.19f, 0.10f)) * (lived ? 1.0f : 0.6f), 28);
 +	};
-+	auto candle = [](Craft& c, const vec3& foot, float tall, bool lit)
-+	{
-+		c.Turn({ vec4(foot, 3.0f), vec4(foot + Up * 0.8f, 5.0f), vec4(foot + Up * 1.6f, 5.4f), vec4(foot + Up * 1.0f, 4.6f), vec4(foot + Up * 0.9f, 0.1f) }, 14, Plain, Clay * 0.8f);
-+		c.Turn({ vec4(foot + Up * 0.9f, 2.6f), vec4(foot + Up * 2.0f, 1.8f), vec4(foot + Up * (tall - 0.4f), 1.6f), vec4(foot + Up * tall, 1.2f), vec4(foot + Up * (tall - 0.5f), 0.1f) }, 9, Plain, vec3(0.62f, 0.55f, 0.40f), 0.35f, 1.0f);
-+		c.Turn({ vec4(foot + Up * (tall - 0.5f), 0.2f), vec4(foot + Up * (tall + 0.9f), 0.16f) }, 4, Plain, vec3(0.01f));
-+		if (!lit) return;
-+		c.Metal = 2.0f;
-+		c.Turn({ vec4(foot + Up * (tall + 0.4f), 0.15f), vec4(foot + Up * (tall + 1.2f), 0.75f), vec4(foot + Up * (tall + 2.2f), 0.7f), vec4(foot + Up * (tall + 4.0f), 0.05f) }, 8, Plain, vec3(3.4f, 2.0f, 0.62f));
-+		c.Metal = 0.0f;
-+	};
-+
 +	// ---- the room itself
 +	make(0.0f, 0.0f, 180.0f, wood, [=](Craft& c)
 +	{
@@ -7894,13 +8030,13 @@ index 00000000..44970c0f
 +	});
 +	const vec3 daylight(0.20f, 0.25f, 0.33f);
 +	for (float b : { -235.0f, 235.0f }) // the windows one sees from outside
-+		make(176.0f, b, 92.0f, wood, [=](Craft& c)
++		make(176.0f, b, 76.0f, wood, [=](Craft& c)
 +		{
-+			c.Window(at(183.0f, b, 92.0f), F * -1.0f, Up, timber, false);
++			c.Window(at(183.0f, b, 76.0f), F * -1.0f, Up, timber, false);
 +			for (size_t v = c.To.Vertices.size() - 4; v < c.To.Vertices.size(); v++) c.To.Vertices[v].Color = vec4(daylight, -2.0f); // the dusk through its gaps
 +			if (!lived)
 +				for (int i = 0; i < 3; i++) // whoever hid here nailed it up
-+					c.Beam(at(177.0f, b - 34.0f, 74.0f + 17.0f * i + c.R(-5.0f, 5.0f)), at(176.0f, b + 34.0f, 74.0f + 17.0f * i + c.R(-5.0f, 5.0f)), F * -1.0f, c.R(8.0f, 11.0f), 2.2f, Oak * c.R(0.7f, 1.1f));
++					c.Beam(at(177.0f, b - 34.0f, 58.0f + 17.0f * i + c.R(-5.0f, 5.0f)), at(176.0f, b + 34.0f, 58.0f + 17.0f * i + c.R(-5.0f, 5.0f)), F * -1.0f, c.R(8.0f, 11.0f), 2.2f, Oak * c.R(0.7f, 1.1f));
 +		});
 +
 +	// ---- the table and what one sits on
@@ -7933,7 +8069,7 @@ index 00000000..44970c0f
 +				{
 +					const vec3 p = middleOf + x * (a * (along + 3.5f)) + y * (b * (across + 2.5f));
 +					c.Pole(p - Up * 46.0f, p + Up * (a < 0.0f ? 27.0f : 13.0f), 4.4f, 3.8f, timber * 1.1f, 0.004f);
-+					sphere(c, p + Up * (a < 0.0f ? 28.0f : 14.0f), 4.4f, vec3(0.13f, 0.085f, 0.05f));
++					c.Ball(p + Up * (a < 0.0f ? 28.0f : 14.0f), 4.4f, vec3(0.13f, 0.085f, 0.05f));
 +				}
 +				for (int i = 0; i < (a < 0.0f ? 3 : 2); i++)
 +					c.Beam(middleOf + x * (a * (along + 3.0f)) - y * across + Up * (9.0f * i - 4.0f + (a < 0.0f ? 5.0f : 0.0f)), middleOf + x * (a * (along + 3.0f)) + y * across + Up * (9.0f * i - 4.0f + (a < 0.0f ? 5.0f : 0.0f)), x * a, 8.4f, 2.6f, timber * c.R(0.95f, 1.2f));
@@ -7943,7 +8079,7 @@ index 00000000..44970c0f
 +		site.Make(middleOf + Up * 2.0f, cloth, Up, true, [=](Craft& c)
 +		{
 +			const vec3 base = lived ? vec3(0.95f, 0.80f, 0.58f) : vec3(0.42f, 0.46f, 0.44f), dye = lived ? vec3(0.62f, 0.20f, 0.13f) : vec3(0.26f, 0.27f, 0.33f);
-+			blanket(c, middleOf + x * 14.0f, x, y, along - 15.0f, across + 0.6f, 25.0f, [=](float s, float t) { const float band = t * 9.0f - std::floor(t * 9.0f); return (band < 0.28f || t > 0.965f || s < 0.03f || s > 0.97f ? dye : band < 0.36f ? dye * 0.45f : base) * (0.85f + 0.15f * std::sin(t * 90.0f)); });
++			c.Blanket(middleOf + x * 14.0f, x, y, along - 15.0f, across + 0.6f, 25.0f, [=](float s, float t) { const float band = t * 9.0f - std::floor(t * 9.0f); return (band < 0.28f || t > 0.965f || s < 0.03f || s > 0.97f ? dye : band < 0.36f ? dye * 0.45f : base) * (0.85f + 0.15f * std::sin(t * 90.0f)); });
 +			// Its pillow, with the dent of a head
 +			const vec3 o = middleOf - x * (along - 14.0f);
 +			for (float side : { 1.0f, -1.0f })
@@ -7962,7 +8098,7 @@ index 00000000..44970c0f
 +		{
 +			const float a = c.R(0.0f, 6.2831853f), r = 26.0f * std::sqrt(c.R());
 +			c.Metal = lived && r < 17.0f && c.R() < 0.6f ? 2.0f : 0.0f;
-+			sphere(c, at(-166.0f + r * std::cos(a) * 0.8f, 24.0f + r * std::sin(a), 9.2f), c.R(0.8f, 2.0f), c.Metal > 0.0f ? vec3(1.5f, 0.27f, 0.04f) * c.R(0.3f, 1.0f) : vec3(0.02f));
++			c.Ball(at(-166.0f + r * std::cos(a) * 0.8f, 24.0f + r * std::sin(a), 9.2f), c.R(0.8f, 2.0f), c.Metal > 0.0f ? vec3(1.5f, 0.27f, 0.04f) * c.R(0.3f, 1.0f) : vec3(0.02f));
 +		}
 +		c.Metal = 0.0f;
 +	});
@@ -7982,36 +8118,36 @@ index 00000000..44970c0f
 +		c.Turn({ vec4(hook - Up * 41.0f, 0.2f), vec4(hook - Up * 40.0f, 6.0f), vec4(hook - Up * 35.0f, 9.6f), vec4(hook - Up * 30.0f, 9.4f), vec4(hook - Up * 27.5f, 8.0f), vec4(hook - Up * 26.5f, 9.0f), vec4(hook - Up * 27.0f, 7.6f), vec4(hook - Up * 31.0f, 7.4f), vec4(hook - Up * 31.0f, 0.1f) }, 18, Plain, Iron * 1.2f);
 +		c.Turn({ vec4(hook + S * 8.4f - Up * 27.0f, 0.45f), vec4(hook + S * 5.0f - Up * 21.0f, 0.45f), vec4(hook - Up * 18.6f, 0.45f), vec4(hook - S * 5.0f - Up * 21.0f, 0.45f), vec4(hook - S * 8.4f - Up * 27.0f, 0.45f) }, 5, Plain, Iron);
 +		// Poker and shovel against the pillar; on the other side a broom
-+		c.Turn({ vec4(at(-146.0f, -70.0f, 1.0f), 0.9f), vec4(at(-166.0f, -72.0f, 66.0f), 0.9f), vec4(at(-166.0f, -72.0f, 70.0f), 1.7f), vec4(at(-166.0f, -72.0f, 72.0f), 0.3f) }, 7, Plain, Iron * 1.5f);
-+		c.Pole(at(-150.0f, -84.0f, 14.0f), at(-166.5f, -86.0f, 78.0f), 1.4f, 1.3f, timber * 1.3f);
-+		c.Beam(at(-146.5f, -83.5f, 1.0f), at(-150.5f, -84.0f, 16.0f), F, 11.0f, 0.9f, vec3(0.3f, 0.31f, 0.33f));
-+		const vec3 low = at(-143.0f, 118.0f, 16.0f), high = at(-166.0f, 122.0f, 92.0f);
-+		c.Pole(low, high, 1.6f, 1.4f, timber * 1.2f, 0.01f);
-+		for (int i = 0; i < 90; i++) { const vec3 out = Unit(Scatter(c.Chance) * vec3(1.0f, 1.0f, 0.1f)); c.Straw(low + Up * 4.0f + out * 1.4f, Unit(low - high + out * 22.0f), out, c.R(15.0f, 20.0f), 1.3f, c.StrawColor(Hay * 0.9f), 0.5f); }
++		c.Turn({ vec4(at(-152.0f, -70.0f, 1.0f), 0.45f), vec4(at(-166.0f, -72.0f, 43.0f), 0.45f), vec4(at(-166.0f, -72.0f, 45.0f), 0.9f), vec4(at(-166.0f, -72.0f, 46.0f), 0.2f) }, 7, Plain, Iron * 1.5f);
++		c.Pole(at(-154.5f, -84.0f, 11.0f), at(-166.5f, -86.0f, 52.0f), 0.75f, 0.7f, timber * 1.3f);
++		c.Beam(at(-151.5f, -83.5f, 1.0f), at(-155.0f, -84.0f, 13.0f), F, 9.0f, 0.5f, vec3(0.3f, 0.31f, 0.33f));
++		const vec3 low = at(-148.0f, 118.0f, 13.0f), high = at(-166.0f, 122.0f, 70.0f);
++		c.Pole(low, high, 0.8f, 0.7f, timber * 1.2f, 0.01f);
++		for (int i = 0; i < 90; i++) { const vec3 out = Unit(Scatter(c.Chance) * vec3(1.0f, 1.0f, 0.1f)); c.Straw(low + Up * 4.0f + out * 1.4f, Unit(low - high + out * 15.0f), out, c.R(12.0f, 16.0f), 1.0f, c.StrawColor(Hay * 0.9f), 0.5f); }
 +	});
 +
 +	// ---- a row of pegs beside the door
 +	make(178.0f, -142.0f, 110.0f, wood, [=](Craft& c)
 +	{
-+		const float fall = lived ? 0.0f : 46.0f;
-+		c.Beam(at(181.0f, -88.0f, 120.0f), at(181.0f, -196.0f, 120.0f - fall), F * -1.0f, 8.0f, 3.0f, timber * 1.1f);
-+		for (int i = 0; i < 6; i++) { const vec3 p = at(180.0f, -96.0f - 18.0f * i, 119.0f - fall * (8.0f + 18.0f * i) / 108.0f); c.Pole(p, p - F * 9.0f + Up * 2.5f, 1.3f, 1.0f, Oak); }
++		const float fall = lived ? 0.0f : 46.0f, high = 90.0f;
++		c.Beam(at(181.0f, -88.0f, high), at(181.0f, -196.0f, high - fall), F * -1.0f, 6.0f, 2.0f, timber * 1.1f);
++		for (int i = 0; i < 6; i++) { const vec3 p = at(180.5f, -96.0f - 18.0f * i, high - 1.0f - fall * (8.0f + 18.0f * i) / 108.0f); c.Pole(p, p - F * 5.0f + Up * 1.5f, 0.7f, 0.55f, Oak); }
 +		if (!lived) return;
-+		c.Turn({ vec4(at(171.0f, -186.0f, 122.0f), 1.3f), vec4(at(172.0f, -186.0f, 104.0f), 1.5f) }, 7, Craft::Plank(0.5f), Oak); // a sickle
++		c.Turn({ vec4(at(175.5f, -186.0f, high + 1.0f), 0.7f), vec4(at(176.5f, -186.0f, high - 7.0f), 0.75f) }, 7, Craft::Plank(0.5f), Oak); // a sickle
 +		std::vector<vec4> blade;
-+		for (int i = 0; i <= 10; i++) blade.push_back(vec4(at(172.0f, -186.0f + 13.0f * std::sin(i * 0.3f), 104.0f - 13.0f * (1.0f - std::cos(i * 0.3f))), 1.2f - 0.1f * i));
++		for (int i = 0; i <= 10; i++) blade.push_back(vec4(at(176.5f, -186.0f + 8.0f * std::sin(i * 0.3f), high - 7.0f - 8.0f * (1.0f - std::cos(i * 0.3f))), 0.7f - 0.06f * i));
 +		c.Turn(blade, 6, Plain, vec3(0.16f, 0.17f, 0.18f));
 +		for (int turn = 0; turn < 5; turn++) // a coil of rope
 +		{
 +			std::vector<vec4> loop;
-+			for (int i = 0; i <= 20; i++) { const float a = i * 0.314159f; loop.push_back(vec4(at(172.0f - 1.3f * turn, -132.0f + (9.0f + 0.4f * turn) * std::sin(a), 107.0f + 13.5f * std::cos(a) + c.R(-0.4f, 0.4f)), 0.85f)); }
++			for (int i = 0; i <= 20; i++) { const float a = i * 0.314159f; loop.push_back(vec4(at(178.0f - 0.9f * turn, -132.0f + (6.5f + 0.3f * turn) * std::sin(a), high - 8.5f + 9.5f * std::cos(a) + c.R(-0.3f, 0.3f)), 0.5f)); }
 +			c.Turn(loop, 6, Plain, Hemp * c.R(0.9f, 1.3f));
 +		}
 +	});
-+	make(174.0f, -105.0f, 90.0f, cloth, [=](Craft& c) // a cloak; in the other house a rag
++	make(174.0f, -105.0f, 70.0f, cloth, [=](Craft& c) // a cloak; in the other house a rag
 +	{
-+		const float l = lived ? 72.0f : 34.0f;
-+		c.Fold(16, 28, [=](float s, float t) { const float w = 5.0f + 11.0f * std::min(s * 2.2f, 1.0f), a = 2.0f * t - 1.0f; return at(172.0f - 3.5f * std::sin(t * 17.0f) * std::min(s * 3.0f, 1.0f) - 3.0f * (1.0f - a * a), -105.0f - a * w, 120.0f - l * s * (1.0f - (lived ? 0.03f : 0.3f) * std::sin(t * 23.0f))); }, [](float s, float t) { return vec2(t * 0.7f, s * 1.1f); }, [=](float s, float) { return (lived ? vec3(0.62f, 0.56f, 0.70f) : vec3(0.32f, 0.30f, 0.27f)) * (s > 0.93f && lived ? 1.8f : 1.0f); });
++		const float l = lived ? 62.0f : 30.0f;
++		c.Fold(16, 28, [=](float s, float t) { const float w = 3.0f + 9.0f * std::min(s * 2.2f, 1.0f), a = 2.0f * t - 1.0f; return at(175.5f - 3.5f * std::sin(t * 17.0f) * std::min(s * 3.0f, 1.0f) - 3.0f * (1.0f - a * a), -105.0f - a * w, 90.0f - l * s * (1.0f - (lived ? 0.03f : 0.3f) * std::sin(t * 23.0f))); }, [](float s, float t) { return vec2(t * 0.7f, s * 1.1f); }, [=](float s, float) { return (lived ? vec3(0.62f, 0.56f, 0.70f) : vec3(0.32f, 0.30f, 0.27f)) * (s > 0.93f && lived ? 1.8f : 1.0f); });
 +	});
 +	make(140.0f, 10.0f, 2.0f, nullptr, [=](Craft& c) // a mat of reeds at the door
 +	{
@@ -8045,38 +8181,85 @@ index 00000000..44970c0f
 +	});
 +	make(-190.0f, 222.0f, 150.0f, wood, [=](Craft& c) { c.Pole(at(-195.0f, 182.0f, 154.5f), at(-195.0f, 262.0f, 154.5f), 1.7f, 1.6f, Oak); });
 +
++	// ---- a loft over the bed, with steps up to it. Under it there is room for a person, and on it too
++	const float deck = 99.0f, edge = -42.0f, brink = -175.0f;
++	Blocks.push_back({ at((edge - 199.0f) * 0.5f, (brink - 319.0f) * 0.5f, deck - 3.0f), vec3((edge + 199.0f) * 0.5f, (brink + 319.0f) * 0.5f, 3.0f), std::atan2(F.y, F.x) });
++	Boles.push_back({ at(edge - 4.0f, brink - 5.0f, -10.0f), 5.0f, deck + 4.0f, -1 });
++	make(-104.0f, -247.0f, 102.0f, wood, [=](Craft& c)
++	{
++		for (int i = 0; i < 15; i++) { const float f = -199.0f + (edge + 199.0f) * (i + 0.5f) / 15.0f; c.Beam(at(f, -319.0f, deck - 1.3f), at(f, brink + c.R(-1.0f, 3.0f), deck - 1.3f), Up, 12.3f, 2.6f, timber * c.R(1.0f, 1.3f)); }
++		for (float f : { -150.0f, -98.0f, edge - 5.0f }) c.Beam(at(f, -319.0f, deck - 5.4f), at(f, brink + 1.0f, deck - 5.4f), F, 5.6f, 5.0f, timber * 0.9f); // on a beam from the wall to a post
++		c.Pole(at(-199.0f, brink - 5.0f, deck - 12.0f), at(edge + 3.0f, brink - 5.0f, deck - 12.0f), 4.6f, 4.3f, timber, 0.004f);
++		c.Pole(at(edge - 4.0f, brink - 5.0f, -3.0f), at(edge - 4.0f, brink - 5.0f, deck - 8.0f), 4.8f, 4.4f, timber, 0.006f);
++		c.Pole(at(edge - 4.0f, brink - 5.0f, deck - 46.0f), at(edge - 36.0f, brink - 5.0f, deck - 14.0f), 2.8f, 2.6f, timber);
++	});
++	Stairs(site, at(edge + 60.0f, -202.0f, 0.0f), at(edge, -202.0f, deck), 17.0f, timber * 1.15f, wood, true);
++	Rail(site, at(-197.0f, brink - 2.0f, deck), at(edge - 2.0f, brink - 2.0f, deck), timber * 1.1f, wood, true);
++	Rail(site, at(edge - 2.0f, -227.0f, deck), at(edge - 2.0f, -317.0f, deck), timber * 1.1f, wood, true);
++
 +	if (lived)
 +	{
++		const vec3 quilt[2] = { vec3(0.20f, 0.30f, 0.42f), vec3(0.50f, 0.30f, 0.10f) };
++		for (int i = 0; i < 2; i++) // where the children sleep
++		{
++			const vec3 o = at(-76.0f - 59.0f * i, -284.0f, deck);
++			site.Make(o + Up * 6.0f, cloth, Up, true, [=, dye = quilt[i]](Craft& c)
++			{
++				c.Cushion(o, F, S, 27.0f, 15.0f, 6.0f, vec3(0.8f, 0.7f, 0.52f));
++				c.Cushion(o - F * 20.0f + Up * 4.6f, F, S, 6.0f, 10.0f, 4.0f, vec3(1.1f, 1.0f, 0.85f));
++				c.Blanket(o + F * 6.0f + Up * 4.8f, F, S, 19.0f, 14.6f, 4.0f, [=](float s, float t) { return (int)(s * 9.0f) % 2 == (int)(t * 8.0f) % 2 ? dye : vec3(0.90f, 0.76f, 0.55f); });
++			});
++		}
++		make(-100.0f, -215.0f, deck + 4.0f, nullptr, [=](Craft& c) // and what they play with
++		{
++			const vec3 m = at(-96.0f, -214.0f, deck + 0.4f);
++			c.Mat(m, F, S, 26.0f, 18.0f);
++			const vec3 top = m + F * 12.0f + S * 6.0f + Up * 1.2f, lean = Unit(Up + F * 0.9f);
++			c.Turn({ vec4(top, 0.1f), vec4(top + lean * 1.6f, 2.0f), vec4(top + lean * 2.6f, 2.1f), vec4(top + lean * 3.2f, 0.5f), vec4(top + lean * 5.0f, 0.4f), vec4(top + lean * 5.1f, 0.1f) }, 14, Plain, vec3(0.45f, 0.10f, 0.05f));
++			for (int k = 0; k < 7; k++) { const vec3 b = m - F * (4.0f + 4.2f * (k % 3)) - S * (4.0f + 3.0f * (k / 3)) + Up * (k == 6 ? 4.2f : 1.5f); c.Grain = 0.02f; c.Beam(b - F * 1.4f, b + F * 1.4f, Up, 2.8f, 2.8f, vec3(0.0f)); c.Grain = 0.0f; const vec3 dye = k % 3 == 0 ? vec3(0.42f, 0.09f, 0.06f) : k % 3 == 1 ? vec3(0.10f, 0.19f, 0.30f) : vec3(0.50f, 0.34f, 0.09f); for (size_t v = c.To.Vertices.size() - 24; v < c.To.Vertices.size(); v++) { c.To.Vertices[v].Color = vec4(dye, 0.0f); c.To.Vertices[v].UV = c.Bare(0.9f); } }
++			c.Ball(m + F * 18.0f - S * 9.0f + Up * 3.6f, 2.9f, vec3(0.44f, 0.30f, 0.16f));
++			const vec3 h = m - F * 15.0f + S * 10.0f + Up * 1.2f; // a boat with its sail
++			c.Fold(8, 10, [=](float s, float t) { const float q = 2.0f * s - 1.0f, e = 2.0f * t - 1.0f; return h + F * (7.5f * q * (1.0f + 0.1f * e * e)) + S * (e * 2.6f * (1.0f - q * q * 0.95f)) + Up * (2.4f * e * e + 1.0f * q * q); }, [&](float, float) { return c.Bare(0.9f); }, [](float, float) { return vec3(0.26f, 0.15f, 0.07f); });
++			c.Turn({ vec4(h, 0.3f), vec4(h + Up * 11.0f, 0.22f) }, 5, Plain, vec3(0.26f, 0.15f, 0.07f));
++			c.Fold(5, 5, [=](float s, float t) { return h + Up * (10.5f - 7.5f * s) + F * (6.0f * s * (t - 0.35f) * 1.3f) + S * (1.3f * std::sin(3.14f * t) * s); }, [&](float, float) { return c.Bare(1.0f); }, [](float, float) { return vec3(0.55f, 0.50f, 0.40f); }, 5);
++		});
++		site.Thing = Breaks(Thing::Clay, 5.0f);
++		site.Make(Candles[2], nullptr, Up, true, [=](Craft& c) { c.Candle(Candles[2] - Up * 12.5f, 5.0f, true); });
++		site.Thing = -1;
++		make(-103.0f, -309.0f, deck + 8.0f, wood, [=](Craft& c) { const vec3 o = at(-103.0f, -309.0f, deck); c.Log(o, o + Up * 15.0f, 8.5f, OldOak); });
++		Chest(site, at(-180.0f, -222.0f, deck), S, 16.0f, 8.0f, 13.0f, Oak * 0.75f, wood);
++		make(-100.0f, -250.0f, 170.0f, nullptr, [=](Craft& c) { for (int i = 0; i < 6; i++) c.Herbs(at(-186.0f + 24.0f * i, -309.0f + 5.0f * (i % 2), 183.0f), i); });
 +		// Light for the evening
 +		site.Thing = Breaks(Thing::Clay, 8.0f); // what stands on the table: the table itself is of the map
 +		const int laid = site.Thing;
-+		for (const vec3& flame : Candles)
++		for (int i = 0; i < 2; i++)
 +		{
-+			site.Make(flame, nullptr, Up, true, [=](Craft& c) { candle(c, flame - Up * 13.5f, 6.0f, true); });
-+			site.Thing = &flame == Candles ? Breaks(Thing::Clay, 5.0f) : laid;
++			const vec3 flame = Candles[i];
++			site.Make(flame, nullptr, Up, true, [=](Craft& c) { c.Candle(flame - Up * 13.5f, 6.0f, true); });
++			site.Thing = i == 0 ? Breaks(Thing::Clay, 5.0f) : laid;
 +		}
 +		make(-8.0f, 200.0f, 44.0f, nullptr, [=](Craft& c) // the table is laid
 +		{
 +			auto dish = [&](float f, float s, float r, const vec3& color) { const vec3 o = at(f, s, 37.2f); c.Turn({ vec4(o, r * 0.5f), vec4(o + Up * 0.8f, r * 0.8f), vec4(o + Up * 1.8f, r), vec4(o + Up * 1.4f, r * 0.9f), vec4(o + Up * 0.7f, r * 0.6f), vec4(o + Up * 0.7f, 0.1f) }, 20, Plain, color, 0.12f); };
 +			auto bowl = [&](float f, float s, float r, const vec3& color, const vec3& soup) { const vec3 o = at(f, s, 37.2f); c.Turn({ vec4(o, r * 0.45f), vec4(o + Up * (r * 0.3f), r * 0.85f), vec4(o + Up * (r * 0.75f), r), vec4(o + Up * (r * 0.74f), r * 0.88f), vec4(o + Up * (r * 0.5f), r * 0.78f) }, 20, Plain, color, 0.15f); c.Disc(o + Up * (r * 0.52f), Up, r * 0.8f, soup, soup * 0.6f, 18); };
-+			bowl(-48.0f, 158.0f, 7.0f, vec3(0.20f, 0.11f, 0.055f), vec3(0.22f, 0.10f, 0.03f));
-+			bowl(-22.0f, 146.0f, 6.0f, Clay, vec3(0.20f, 0.13f, 0.05f));
-+			c.Turn({ vec4(at(-38.0f, 146.0f, 38.6f), 0.5f), vec4(at(-51.0f, 158.0f, 43.5f), 0.55f) }, 6, Plain, vec3(0.22f, 0.13f, 0.07f)); // a spoon in it
-+			dish(-34.0f, 192.0f, 12.0f, vec3(0.24f, 0.15f, 0.08f));
++			bowl(-48.0f, 158.0f, 3.5f, vec3(0.20f, 0.11f, 0.055f), vec3(0.22f, 0.10f, 0.03f));
++			bowl(-22.0f, 146.0f, 3.1f, Clay, vec3(0.20f, 0.13f, 0.05f));
++			c.Turn({ vec4(at(-43.5f, 154.0f, 40.9f), 0.22f), vec4(at(-49.0f, 158.8f, 39.0f), 0.25f), vec4(at(-50.0f, 159.6f, 38.8f), 0.6f) }, 6, Plain, vec3(0.22f, 0.13f, 0.07f)); // a spoon in it
++			dish(-34.0f, 192.0f, 6.6f, vec3(0.24f, 0.15f, 0.08f));
 +			{
-+				const vec3 a = at(-41.0f, 188.0f, 42.6f), b = at(-26.0f, 197.0f, 42.6f); // bread, and what was cut from it
-+				c.Turn({ vec4(a, 0.3f), vec4(mix(a, b, 0.08f), 3.0f), vec4(mix(a, b, 0.3f), 4.7f), vec4(mix(a, b, 0.6f), 4.9f), vec4(mix(a, b, 0.8f), 4.6f), vec4(mix(a, b, 0.801f), 0.1f) }, 14, Plain, vec3(0.42f, 0.21f, 0.075f), 0.5f);
-+				c.Disc(mix(a, b, 0.805f), Unit(b - a), 4.4f, vec3(0.72f, 0.56f, 0.34f), vec3(0.62f, 0.44f, 0.24f), 14);
-+				c.Turn({ vec4(at(-22.0f, 200.0f, 39.0f), 0.1f), vec4(at(-22.0f, 200.0f, 39.0f), 4.4f), vec4(at(-22.0f, 200.0f, 40.4f), 4.4f), vec4(at(-22.0f, 200.0f, 40.4f), 0.1f) }, 14, Plain, vec3(0.70f, 0.53f, 0.32f));
++				const vec3 a = at(-39.0f, 189.0f, 40.4f), b = at(-30.0f, 194.5f, 40.4f); // bread, and what was cut from it
++				c.Turn({ vec4(a, 0.3f), vec4(mix(a, b, 0.08f), 1.7f), vec4(mix(a, b, 0.3f), 2.6f), vec4(mix(a, b, 0.6f), 2.7f), vec4(mix(a, b, 0.8f), 2.5f), vec4(mix(a, b, 0.801f), 0.1f) }, 14, Plain, vec3(0.42f, 0.21f, 0.075f), 0.25f);
++				c.Disc(mix(a, b, 0.805f), Unit(b - a), 2.4f, vec3(0.72f, 0.56f, 0.34f), vec3(0.62f, 0.44f, 0.24f), 14);
++				c.Turn({ vec4(at(-25.5f, 199.5f, 37.3f), 0.1f), vec4(at(-25.5f, 199.5f, 37.3f), 2.4f), vec4(at(-25.5f, 199.5f, 38.0f), 2.4f), vec4(at(-25.5f, 199.5f, 38.0f), 0.1f) }, 14, Plain, vec3(0.70f, 0.53f, 0.32f));
 +			}
-+			for (int i = 0; i < 6; i++) sphere(c, at(32.0f + 6.0f * (i % 3) + (i > 3 ? 3.0f : 0.0f), 206.0f + 6.0f * (i / 3), 40.0f + (i == 5 ? 4.0f : 0.0f)), c.R(2.6f, 3.3f), mix(vec3(0.42f, 0.07f, 0.03f), vec3(0.36f, 0.30f, 0.05f), c.R()));
++			for (int i = 0; i < 6; i++) c.Ball(at(32.0f + 3.5f * (i % 3) + (i > 3 ? 1.7f : 0.0f), 206.0f + 3.4f * (i / 3), 38.8f + (i == 5 ? 2.3f : 0.0f)), c.R(1.5f, 1.8f), mix(vec3(0.42f, 0.07f, 0.03f), vec3(0.36f, 0.30f, 0.05f), c.R()));
 +			for (const vec2& p : { vec2(-60.0f, 178.0f), vec2(-6.0f, 206.0f) }) // cups
 +			{
 +				const vec3 o = at(p.x, p.y, 37.2f);
-+				c.Turn({ vec4(o, 2.3f), vec4(o + Up * 4.0f, 2.9f), vec4(o + Up * 7.0f, 2.7f), vec4(o + Up * 6.9f, 2.3f), vec4(o + Up * 4.5f, 2.4f), vec4(o + Up * 4.5f, 0.1f) }, 14, Plain, Clay * c.R(0.6f, 1.0f), 0.1f);
++				c.Turn({ vec4(o, 1.4f), vec4(o + Up * 2.4f, 1.75f), vec4(o + Up * 4.2f, 1.65f), vec4(o + Up * 4.1f, 1.4f), vec4(o + Up * 2.7f, 1.45f), vec4(o + Up * 2.7f, 0.1f) }, 12, Plain, Clay * c.R(0.6f, 1.0f), 0.05f);
 +			}
-+			c.Turn({ vec4(at(-20.0f, 176.0f, 37.7f), 0.7f), vec4(at(-13.0f, 171.0f, 37.7f), 0.8f) }, 6, Plain, vec3(0.16f, 0.09f, 0.05f)); // a knife
-+			c.Beam(at(-13.0f, 171.0f, 37.6f), at(-1.0f, 162.5f, 37.6f), Up, 1.6f, 0.3f, vec3(0.3f, 0.31f, 0.33f));
++			c.Turn({ vec4(at(-27.0f, 186.0f, 37.6f), 0.4f), vec4(at(-23.0f, 183.0f, 37.6f), 0.45f) }, 6, Plain, vec3(0.16f, 0.09f, 0.05f)); // a knife
++			c.Beam(at(-23.0f, 183.0f, 37.5f), at(-16.5f, 178.2f, 37.5f), Up, 1.0f, 0.2f, vec3(0.3f, 0.31f, 0.33f));
 +		});
 +		auto pot = [&](float f, float s, float size, const vec3& tint, int shape) // over the hearth
 +		{
@@ -8087,34 +8270,8 @@ index 00000000..44970c0f
 +		pot(-158.0f, 62.0f, 15.0f, Clay, 0);
 +		pot(-150.0f, 80.0f, 11.0f, vec3(0.28f, 0.26f, 0.2f), 1);
 +		pot(-164.0f, 38.0f, 13.0f, Clay * 0.8f, 2);
-+		// The chest under the window
-+		site.Thing = Breaks(Thing::Wood, 45.0f);
-+		solid(166.0f, 205.0f, 15.0f, 28.0f);
-+		solid(166.0f, 228.0f, 15.0f, 28.0f);
-+		make(166.0f, 216.0f, 16.0f, wood, [=](Craft& c)
-+		{
-+			const vec3 foot = at(166.0f, 216.0f, 0.0f), x = S, y = F * -1.0f;
-+			const float w = 29.0f, d = 14.0f;
-+			for (int i = 0; i < 3; i++)
-+			{
-+				c.Beam(foot - x * w + y * d + Up * (5.0f + 7.6f * i), foot + x * w + y * d + Up * (5.0f + 7.6f * i), y, 7.4f, 2.4f, Oak * c.R(0.55f, 0.75f));
-+				for (float e : { -1.0f, 1.0f }) c.Beam(foot + x * (e * w) - y * d + Up * (5.0f + 7.6f * i), foot + x * (e * w) + y * d + Up * (5.0f + 7.6f * i), x * e, 7.4f, 2.4f, Oak * c.R(0.55f, 0.75f));
-+			}
-+			for (float r : { 0.0f, 0.7f }) // the lid; then its bands
-+				for (float band : { -0.62f, 0.62f })
-+				{
-+					if (r == 0.0f && band > 0.0f) continue;
-+					const float from = r == 0.0f ? -w - 1.5f : band * w - 2.6f, to = r == 0.0f ? w + 1.5f : band * w + 2.6f;
-+					c.Fold(10, 1, [=](float s, float t) { const float a = 3.14159f * s; return foot + x * mix(to, from, t) + y * (-(d + 2.5f + r) * std::cos(a)) + Up * (24.4f + (8.0f + r) * std::sin(a)); }, [&](float s, float t) { return r > 0.0f ? c.Bare(0.8f) : vec2(0.27f + 0.21f * s, t * 0.55f); }, [=](float, float) { return r > 0.0f ? Iron * 1.6f : Oak * 0.68f; }, 1);
-+					if (r > 0.0f) c.Beam(foot + x * (band * w) + y * (d + 1.6f) + Up * 1.0f, foot + x * (band * w) + y * (d + 1.6f) + Up * 24.0f, y, 5.2f, 0.8f, vec3(0.16f));
-+				}
-+			for (float e : { -1.0f, 1.0f }) // its ends
-+			{
-+				const uint32_t first = c.To.Add(foot + x * (e * (w + 1.4f)) + Up * 24.4f, x * e, vec4(Oak * 0.5f, 0.0f), vec2(0.35f, 0.1f));
-+				for (int i = 0; i <= 10; i++) { const float a = 0.314159f * i; c.To.Add(foot + x * (e * (w + 1.4f)) - y * ((d + 2.5f) * std::cos(a)) + Up * (24.4f + 8.0f * std::sin(a)), x * e, vec4(Oak * 0.5f, 0.0f), vec2(0.27f + 0.016f * i, 0.1f + 0.05f * std::sin(a))); if (i) c.Both({ first, first + (uint32_t)i, first + (uint32_t)i + 1 }); }
-+			}
-+			c.Frame(foot + y * (d + 1.4f) + Up * 21.0f, x * -1.0f, Up, 4.0f, 5.0f, 1.5f, { vec2(0.0f, -0.5f), vec2(0.0f, 1.2f), vec2(-0.8f, 1.8f), vec2(-3.9f, 1.8f) }, vec3(0.20f, 0.14f, 0.06f), 0.0f, 2);
-+		});
++		site.Thing = -1;
++		Chest(site, at(168.0f, 216.0f, 0.0f), S, 24.0f, 11.0f, 18.0f, Oak * 0.65f, wood); // under the window
 +		// The loom against the wall, with work on it
 +		site.Thing = Breaks(Thing::Wood, 35.0f);
 +		make(100.0f, -300.0f, 60.0f, wood, [=](Craft& c)
@@ -8131,7 +8288,7 @@ index 00000000..44970c0f
 +			{
 +				const float f = 64.0f + 72.0f * i / 43.0f, low = 13.0f + c.R(-1.5f, 1.5f), away = i % 2 ? 0.0f : 3.5f;
 +				c.Turn({ vec4(at(f, -304.5f, 109.0f), 0.17f), vec4(at(f, -298.0f + away, 66.0f), 0.17f), vec4(at(f, -296.5f + away * 0.4f, low), 0.17f) }, 3, Plain, vec3(0.50f, 0.44f, 0.33f));
-+				if (i % 3 == 1) c.Turn({ vec4(at(f, -296.5f, low + 1.0f), 0.4f), vec4(at(f, -296.5f, low), 2.0f), vec4(at(f, -296.5f, low - 3.0f), 2.7f), vec4(at(f, -296.5f, low - 5.5f), 1.8f), vec4(at(f, -296.5f, low - 6.0f), 0.1f) }, 9, Plain, Clay * c.R(0.6f, 1.1f));
++				if (i % 3 == 1) c.Turn({ vec4(at(f, -296.5f, low + 0.6f), 0.3f), vec4(at(f, -296.5f, low), 1.1f), vec4(at(f, -296.5f, low - 1.8f), 1.6f), vec4(at(f, -296.5f, low - 3.2f), 1.1f), vec4(at(f, -296.5f, low - 3.5f), 0.1f) }, 9, Plain, Clay * c.R(0.6f, 1.1f));
 +			}
 +		});
 +		make(100.0f, -300.0f, 88.0f, cloth, [=](Craft& c)
@@ -8146,10 +8303,10 @@ index 00000000..44970c0f
 +		});
 +		site.Thing = -1;
 +		// Sacks, and a basket of roots
-+		for (const vec3& p : { vec3(162.0f, -290.0f, 13.0f), vec3(158.0f, -262.0f, 11.5f) }) solid(p.x, p.y, p.z, 26.0f);
++		for (const vec3& p : { vec3(166.0f, -292.0f, 10.0f), vec3(165.0f, -269.0f, 9.0f) }) solid(p.x, p.y, p.z, 20.0f);
 +		make(160.0f, -276.0f, 14.0f, cloth, [=](Craft& c)
 +		{
-+			for (const vec3& p : { vec3(162.0f, -290.0f, 14.5f), vec3(158.0f, -262.0f, 12.5f) })
++			for (const vec3& p : { vec3(166.0f, -292.0f, 10.8f), vec3(165.0f, -269.0f, 9.6f) })
 +			{
 +				const vec3 foot = at(p.x, p.y, 0.0f), lean = Unit(Up + F * 0.18f);
 +				const float r = p.z;
@@ -8164,33 +8321,51 @@ index 00000000..44970c0f
 +			for (int i = 0; i < 9; i++) // round after round of willow
 +			{
 +				std::vector<vec4> ring;
-+				const float r = 10.0f + 4.0f * std::sin(i * 0.2f);
-+				for (int k = 0; k <= 24; k++) { const float a = k * 0.2617994f; ring.push_back(vec4(foot + vec3(std::cos(a), std::sin(a), 0.0f) * (r + (k + i) % 2 * 1.1f) + Up * (1.1f + 1.75f * i), 1.05f)); }
++				const float r = 6.6f + 2.6f * std::sin(i * 0.2f);
++				for (int k = 0; k <= 24; k++) { const float a = k * 0.2617994f; ring.push_back(vec4(foot + vec3(std::cos(a), std::sin(a), 0.0f) * (r + (k + i) % 2 * 0.7f) + Up * (0.7f + 1.15f * i), 0.7f)); }
 +				c.Turn(ring, 5, Plain, Hemp * c.R(0.75f, 1.2f));
 +			}
 +			std::vector<vec4> grip;
-+			for (int k = 0; k <= 12; k++) { const float a = 0.2617994f * k; grip.push_back(vec4(foot + S * (13.5f * std::cos(a)) + Up * (15.0f + 15.0f * std::sin(a)), 1.0f)); }
++			for (int k = 0; k <= 12; k++) { const float a = 0.2617994f * k; grip.push_back(vec4(foot + S * (8.9f * std::cos(a)) + Up * (10.0f + 10.0f * std::sin(a)), 0.6f)); }
 +			c.Turn(grip, 6, Plain, Hemp);
-+			for (int i = 0; i < 16; i++) { const float a = c.R(0.0f, 6.28f), r = 9.0f * std::sqrt(c.R()); sphere(c, foot + vec3(std::cos(a) * r, std::sin(a) * r, 14.5f + 3.0f * c.R() - r * 0.2f), c.R(2.2f, 3.6f), mix(vec3(0.36f, 0.20f, 0.09f), vec3(0.30f, 0.09f, 0.10f), c.R())); }
++			for (int i = 0; i < 16; i++) { const float a = c.R(0.0f, 6.28f), r = 6.3f * std::sqrt(c.R()); c.Ball(foot + vec3(std::cos(a) * r, std::sin(a) * r, 9.5f + 2.0f * c.R() - r * 0.2f), c.R(1.3f, 2.0f), mix(vec3(0.36f, 0.20f, 0.09f), vec3(0.30f, 0.09f, 0.10f), c.R())); }
 +		});
 +		site.Thing = -1;
 +		for (float s : { 108.0f, 128.0f, -96.0f }) // onions hang from the beam
 +			make(9.0f, s, 160.0f, nullptr, [=](Craft& c)
 +			{
 +				const vec3 top = at(10.0f, s, 180.0f);
-+				c.Turn({ vec4(top, 0.5f), vec4(top - Up * 42.0f, 0.4f) }, 5, Plain, Hemp);
-+				for (int i = 0; i < 18; i++) sphere(c, top - Up * (10.0f + 1.9f * i) + vec3(std::cos(i * 2.4f), std::sin(i * 2.4f), 0.0f) * 2.7f, c.R(2.2f, 3.1f), mix(vec3(0.42f, 0.20f, 0.06f), vec3(0.45f, 0.38f, 0.28f), i % 4 == 0 ? 1.0f : 0.3f * c.R()));
++				c.Turn({ vec4(top, 0.5f), vec4(top - Up * 36.0f, 0.3f) }, 5, Plain, Hemp);
++				for (int i = 0; i < 20; i++) c.Ball(top - Up * (12.0f + 1.25f * i) + vec3(std::cos(i * 2.4f), std::sin(i * 2.4f), 0.0f) * 1.6f, c.R(1.2f, 1.7f), mix(vec3(0.42f, 0.20f, 0.06f), vec3(0.45f, 0.38f, 0.28f), i % 4 == 0 ? 1.0f : 0.3f * c.R()));
 +			});
 +		return;
 +	}
 +
 +	// ---- the other house: what was left behind, and who came after
++	Chest(site, at(-176.0f, -262.0f, deck), S, 16.0f, 8.0f, 13.0f, OldOak * 0.8f, wood);
++	make(-100.0f, -285.0f, deck + 4.0f, cloth, [=](Craft& c) // one kept watch up here, and slept little
++	{
++		c.Cushion(at(-92.0f, -290.0f, deck), F, S, 41.0f, 15.0f, 5.0f, vec3(0.36f, 0.50f, 0.58f));
++		c.Cushion(at(-122.0f, -291.0f, deck + 4.0f), F, S, 7.0f, 11.0f, 5.0f, vec3(0.50f, 0.48f, 0.42f));
++		c.Blanket(at(-76.0f, -288.0f, deck + 3.5f), Unit(F + S * 0.16f), Unit(S - F * 0.16f), 24.0f, 14.0f, 3.5f, [](float, float t) { return (t > 0.9f ? vec3(0.7f, 0.55f, 0.35f) : vec3(0.30f, 0.34f, 0.28f)); });
++	});
++	make(-100.0f, -230.0f, deck + 4.0f, nullptr, [=](Craft& c)
++	{
++		for (int i = 0; i < 9; i++) // what he lived on
++		{
++			const vec3 p = at(-62.0f - 6.5f * (i % 5) + c.R(-2.0f, 2.0f), -252.0f - 6.0f * (i / 5) + c.R(-2.0f, 2.0f), deck);
++			const vec3 way = i % 3 == 1 ? Unit(Scatter(c.Chance) * vec3(1.0f, 1.0f, 0.0f)) : Up, o = p + (i % 3 == 1 ? Up * 1.7f : vec3(0.0f));
++			c.Turn({ vec4(o, 0.1f), vec4(o, 1.7f), vec4(o + way * 4.5f, 1.7f), vec4(o + way * 4.4f, 1.5f), vec4(o + way * 0.9f, 1.5f), vec4(o + way * 0.9f, 0.1f) }, 12, Plain, i % 2 ? vec3(0.26f, 0.07f, 0.04f) : vec3(0.10f, 0.15f, 0.20f));
++		}
++		for (int i = 0; i < 17; i++) { const float f = -146.0f + 3.1f * i + (i / 5) * 3.5f; const bool across = i % 5 == 4; c.Turn({ vec4(at(across ? f - 14.0f : f, -318.0f, deck + (across ? 43.0f : 49.0f)), 0.28f), vec4(at(across ? f + 1.0f : f + c.R(-0.7f, 0.7f), -318.0f, deck + (across ? 48.5f : 42.0f)), 0.22f) }, 4, Plain, vec3(0.26f, 0.26f, 0.24f)); } // the days, scratched in the wall
++		c.Candle(at(-146.0f, -300.0f, deck), 1.6f, false);
++	});
 +	site.Thing = Breaks(Thing::Wood, 30.0f);
 +	make(66.0f, 310.0f, 70.0f, wood, [=](Craft& c)
 +	{
-+		c.Beam(at(146.0f, 313.0f, 74.0f), at(-14.0f, 313.0f, 74.0f), Up, 13.0f, 2.6f, timber);
-+		for (float f : { 6.0f, 126.0f }) c.Beam(at(f, 317.0f, 63.0f), at(f, 308.0f, 73.0f), F, 3.0f, 3.0f, timber * 0.8f);
-+		c.Beam(at(146.0f, 313.0f, 104.0f), at(16.0f, 296.0f, 3.0f), Unit(Up + F * 0.7f), 13.0f, 2.6f, timber * 0.9f); // this one came down
++		c.Beam(at(146.0f, 313.0f, 64.0f), at(-14.0f, 313.0f, 64.0f), Up, 13.0f, 1.8f, timber);
++		for (float f : { 6.0f, 126.0f }) c.Beam(at(f, 317.0f, 53.0f), at(f, 308.0f, 63.0f), F, 3.0f, 3.0f, timber * 0.8f);
++		c.Beam(at(146.0f, 313.0f, 90.0f), at(16.0f, 296.0f, 3.0f), Unit(Up + F * 0.7f), 13.0f, 1.8f, timber * 0.9f); // this one came down
 +		trunk(c, at(-26.0f, 74.0f, 19.0f), at(0.0f, 100.0f, 19.0f), 19.5f); // a stool that was kicked over
 +		for (int i = 0; i < 7; i++) c.Beam(at(c.R(-120.0f, -40.0f), c.R(250.0f, 300.0f), 2.0f + i), at(c.R(-190.0f, -120.0f), c.R(200.0f, 300.0f), 2.0f + c.R(0.0f, 14.0f)), Unit(Up + Scatter(c.Chance) * 0.4f), c.R(5.0f, 10.0f), 2.2f, timber * c.R(0.7f, 1.1f));
 +	});
@@ -8212,10 +8387,10 @@ index 00000000..44970c0f
 +	shards(-134.0f, 60.0f, 8.0f, 20.0f, 12);
 +	shards(24.0f, 236.0f, 37.2f, 14.0f, 9);
 +	site.Thing = Breaks(Thing::Clay, 5.0f);
-+	make(110.0f, 306.0f, 80.0f, rock, [=](Craft& c)
++	make(110.0f, 306.0f, 70.0f, rock, [=](Craft& c)
 +	{
-+		c.Pot(at(118.0f, 312.0f, 75.3f), 14.0f, Clay, 0);
-+		c.Pot(at(94.0f, 313.0f, 75.3f), 10.0f, vec3(0.28f, 0.26f, 0.2f), 1);
++		c.Pot(at(118.0f, 312.0f, 65.0f), 12.0f, Clay, 0);
++		c.Pot(at(94.0f, 313.0f, 65.0f), 9.0f, vec3(0.28f, 0.26f, 0.2f), 1);
 +		c.Pot(at(-160.0f, 60.0f, 88.0f), 14.0f, Clay * 0.7f, 2);
 +		const vec3 o = at(30.0f, 262.0f, 6.0f), x = Unit(F + S * 0.6f); // one that rolled away whole
 +		c.Turn({ vec4(o, 3.6f), vec4(o + x * 2.0f, 5.6f), vec4(o + x * 6.0f, 7.0f), vec4(o + x * 10.0f, 5.6f), vec4(o + x * 12.5f, 3.4f), vec4(o + x * 14.0f, 4.2f), vec4(o + x * 13.6f, 3.3f), vec4(o + x * 8.0f, 2.6f) }, 16, vec4(0.0f, 1.0f, 0.0f, 0.011f), Clay * 4.0f, 0.3f);
@@ -8253,17 +8428,17 @@ index 00000000..44970c0f
 +		c.Frame(box + Up * 14.0f, x, y, 13.0f, 8.0f, 2.0f, { vec2(0.3f, -7.0f), vec2(0.5f, -6.5f), vec2(0.5f, -4.5f), vec2(0.3f, -4.0f) }, vec3(0.34f, 0.25f, 0.03f), 0.0f, 3);
 +		c.Turn({ vec4(box + x * 6.0f + Up * 14.0f, 1.1f), vec4(box + x * 6.0f + Up * 16.0f, 1.1f), vec4(box + x * 6.0f + Up * 16.1f, 0.1f) }, 8, Plain, vec3(0.30f, 0.10f, 0.05f));
 +		c.Metal = 2.0f;
-+		sphere(c, box - x * 8.0f + Up * 14.4f, 0.9f, vec3(0.3f, 2.4f, 0.5f));
++		c.Ball(box - x * 8.0f + Up * 14.4f, 0.9f, vec3(0.3f, 2.4f, 0.5f));
 +		c.Metal = 0.0f;
 +		const vec3 lamp = at(116.0f, -216.0f, 31.0f);
 +		c.Turn({ vec4(box + x * 6.0f + Up * 16.0f, 0.75f), vec4(box + x * 9.0f + Up * 19.0f, 0.75f), vec4(box - y * 14.0f + x * 10.0f + Up * 1.0f, 0.75f), vec4(at(150.0f, -204.0f, 0.8f), 0.75f), vec4(at(142.0f, -218.0f, 0.8f), 0.75f), vec4(at(134.0f, -210.0f, 1.2f), 0.75f), vec4(lamp + F * 17.0f - Up * 4.0f, 0.75f) }, 6, Plain, vec3(0.013f));
 +		for (int i = 0; i < 6; i++) // tins, empty by now
 +		{
 +			const vec3 p = at(134.0f - 9.0f * (i % 3) + c.R(-3.0f, 3.0f), -120.0f - 11.0f * (i / 3) + c.R(-3.0f, 3.0f), 0.0f);
-+			const vec3 way = i % 3 == 1 ? Unit(Scatter(c.Chance) * vec3(1.0f, 1.0f, 0.0f)) : Up, o = p + (i % 3 == 1 ? Up * 2.6f : vec3(0.0f)), label = i % 2 ? vec3(0.26f, 0.07f, 0.04f) : vec3(0.10f, 0.15f, 0.20f);
-+			c.Turn({ vec4(o, 0.1f), vec4(o, 2.6f), vec4(o + way * 1.0f, 2.6f) }, 14, Plain, vec3(0.20f, 0.20f, 0.19f));
-+			c.Turn({ vec4(o + way * 1.0f, 2.65f), vec4(o + way * 5.4f, 2.65f) }, 14, Plain, label);
-+			c.Turn({ vec4(o + way * 5.4f, 2.6f), vec4(o + way * 6.6f, 2.6f), vec4(o + way * 6.5f, 2.3f), vec4(o + way * 1.5f, 2.3f), vec4(o + way * 1.5f, 0.1f) }, 14, Plain, vec3(0.20f, 0.20f, 0.19f));
++			const vec3 way = i % 3 == 1 ? Unit(Scatter(c.Chance) * vec3(1.0f, 1.0f, 0.0f)) : Up, o = p + (i % 3 == 1 ? Up * 1.7f : vec3(0.0f)), label = i % 2 ? vec3(0.26f, 0.07f, 0.04f) : vec3(0.10f, 0.15f, 0.20f);
++			c.Turn({ vec4(o, 0.1f), vec4(o, 1.7f), vec4(o + way * 0.6f, 1.7f) }, 14, Plain, vec3(0.20f, 0.20f, 0.19f));
++			c.Turn({ vec4(o + way * 0.6f, 1.73f), vec4(o + way * 3.8f, 1.73f) }, 14, Plain, label);
++			c.Turn({ vec4(o + way * 3.8f, 1.7f), vec4(o + way * 4.5f, 1.7f), vec4(o + way * 4.4f, 1.5f), vec4(o + way * 0.9f, 1.5f), vec4(o + way * 0.9f, 0.1f) }, 14, Plain, vec3(0.20f, 0.20f, 0.19f));
 +		}
 +		c.Fold(6, 10, [=](float s, float t) { return at(-52.0f + 26.0f * s, 196.0f + 38.0f * t, 37.6f + 1.3f * std::pow(std::abs(2.0f * t - 1.0f), 3.0f) + 0.5f * std::abs(std::sin(t * 9.42f))); }, [&](float, float) { return c.Bare(0.95f); }, [](float, float) { return vec3(0.42f, 0.38f, 0.28f); }, 2); // a map drawn by hand
 +		for (int i = 0; i < 9; i++)
@@ -8274,11 +8449,11 @@ index 00000000..44970c0f
 +			c.Turn(stroke, 3, Plain, i % 3 ? vec3(0.03f, 0.03f, 0.05f) : vec3(0.30f, 0.03f, 0.02f));
 +		}
 +	});
-+	make(-140.0f, -24.0f, 92.0f, nullptr, [=](Craft& c) { candle(c, at(-150.0f, -24.0f, 88.0f), 2.2f, false); candle(c, at(20.0f, 206.0f, 37.2f), 1.8f, false); });
++	make(-140.0f, -24.0f, 92.0f, nullptr, [=](Craft& c) { c.Candle(at(-150.0f, -24.0f, 88.0f), 2.2f, false); c.Candle(at(20.0f, 206.0f, 37.2f), 1.8f, false); });
 +}
 diff --git a/SurrealEngine/Render/NaturalMine.cpp b/SurrealEngine/Render/NaturalMine.cpp
 new file mode 100644
-index 00000000..9c5aaa86
+index 00000000..829845b6
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalMine.cpp
 @@ -0,0 +1,896 @@
@@ -9001,25 +9176,25 @@ index 00000000..9c5aaa86
 +	{
 +		c.Metal = 0.35f;
 +		std::vector<vec4> path;
-+		for (const vec2& p : { vec2(0.6f, 15.0f), vec2(0.0f, 16.6f), vec2(1.4f, 17.0f), vec2(2.4f, 16.2f), vec2(16.6f, 16.2f), vec2(17.4f, 17.2f), vec2(18.8f, 17.2f), vec2(19.6f, 16.2f), vec2(33.4f, 16.2f), vec2(34.2f, 17.2f), vec2(35.6f, 17.2f), vec2(36.4f, 16.2f), vec2(50.2f, 16.2f), vec2(51.0f, 17.0f), vec2(52.4f, 16.8f), vec2(52.4f, 15.8f), vec2(50.8f, 15.4f), vec2(50.8f, 0.1f) }) path.push_back(vec4(foot + up * p.x, p.y));
++		for (const vec2& p : { vec2(0.6f, 15.0f), vec2(0.0f, 16.6f), vec2(1.4f, 17.0f), vec2(2.4f, 16.2f), vec2(16.6f, 16.2f), vec2(17.4f, 17.2f), vec2(18.8f, 17.2f), vec2(19.6f, 16.2f), vec2(33.4f, 16.2f), vec2(34.2f, 17.2f), vec2(35.6f, 17.2f), vec2(36.4f, 16.2f), vec2(50.2f, 16.2f), vec2(51.0f, 17.0f), vec2(52.4f, 16.8f), vec2(52.4f, 15.8f), vec2(50.8f, 15.4f), vec2(50.8f, 0.1f) }) path.push_back(vec4(foot + up * (p.x * 0.74f), p.y * 0.74f));
 +		c.Turn(path, 26, vec4(c.R(), 1.0f, c.R(), 1.0f / 100.0f), dye, 0.35f);
 +		const vec3 x = Unit(cross(up, vec3(0.3f, 0.8f, 0.1f)));
-+		c.Turn({ vec4(foot + up * 50.6f + x * 9.0f, 2.6f), vec4(foot + up * 52.0f + x * 9.0f, 2.6f), vec4(foot + up * 52.2f + x * 9.0f, 0.1f) }, 9, Plain, rivet);
++		c.Turn({ vec4(foot + up * 37.4f + x * 7.0f, 1.7f), vec4(foot + up * 38.4f + x * 7.0f, 1.7f), vec4(foot + up * 38.5f + x * 7.0f, 0.1f) }, 9, Plain, rivet);
 +	};
 +	auto dyes = [](Craft& c) { static const vec3 all[] = { vec3(0.75f, 0.70f, 0.64f), vec3(0.34f, 0.52f, 0.62f), vec3(0.42f, 0.56f, 0.40f), vec3(0.95f, 0.62f, 0.22f) }; return all[(int)(c.R() * 3.99f)]; };
 +	auto tool = [=](Craft& c, const vec3& foot, const vec3& top, const vec3& n, bool pick)
 +	{
 +		c.Metal = 0.0f;
-+		c.Pole(foot, top, 1.35f, 1.15f, Oak * 1.1f, 0.004f);
++		c.Pole(foot, top, 0.85f, 0.75f, Oak * 1.1f, 0.004f);
 +		const vec3 way = Unit(top - foot), side = Unit(cross(way, n));
 +		c.Metal = 0.6f;
-+		if (pick) c.Turn({ vec4(top - side * 17.0f - way * 5.0f, 0.3f), vec4(top - side * 10.0f - way * 1.4f, 1.5f), vec4(top - side * 2.6f, 2.0f), vec4(top + side * 2.6f, 2.0f), vec4(top + side * 10.0f - way * 1.4f, 1.6f), vec4(top + side * 16.0f - way * 4.6f, 0.8f) }, 8, round, worn);
-+		else c.Fold(5, 5, [=](float s, float t) { const float w = (2.0f * t - 1.0f); return foot + way * (15.0f - 17.0f * s) + side * (w * 6.6f * (1.0f - 0.35f * s * s * s)) + n * (1.6f * w * w - 1.0f * s); }, [](float s, float t) { return vec2(0.2f + 0.08f * t, 0.3f + 0.1f * s); }, [=](float, float) { return worn; });
++		if (pick) c.Turn({ vec4(top - side * 12.0f - way * 3.4f, 0.2f), vec4(top - side * 7.0f - way * 1.0f, 0.9f), vec4(top - side * 1.8f, 1.3f), vec4(top + side * 1.8f, 1.3f), vec4(top + side * 7.0f - way * 1.0f, 1.0f), vec4(top + side * 11.5f - way * 3.2f, 0.5f) }, 8, round, worn);
++		else c.Fold(5, 5, [=](float s, float t) { const float w = (2.0f * t - 1.0f); return foot + way * (12.0f - 13.5f * s) + side * (w * 5.0f * (1.0f - 0.35f * s * s * s)) + n * (1.6f * w * w - 1.0f * s); }, [](float s, float t) { return vec2(0.2f + 0.08f * t, 0.3f + 0.1f * s); }, [=](float, float) { return worn; });
 +	};
 +	auto rope = [=](Craft& c, const vec3& foot, float r)
 +	{
 +		std::vector<vec4> path;
-+		for (int k = 0; k <= 96; k++) { const float a = k * 0.2617994f; path.push_back(vec4(foot + vec3(std::cos(a), std::sin(a), 0.0f) * (r + 1.1f * std::sin(k * 0.37f)) + Up * (1.2f + 1.7f * (k / 24)) + Scatter(c.Chance) * 0.25f, 1.15f)); }
++		for (int k = 0; k <= 144; k++) { const float a = k * 0.2617994f; path.push_back(vec4(foot + vec3(std::cos(a), std::sin(a), 0.0f) * (r + 0.8f * std::sin(k * 0.37f)) + Up * (0.7f + 0.95f * (k / 24)) + Scatter(c.Chance) * 0.2f, 0.65f)); }
 +		c.Metal = 0.0f;
 +		c.To.Look = c.Bare(0.85f);
 +		c.Turn(path, 6, Plain, Hemp);
@@ -9051,25 +9226,25 @@ index 00000000..9c5aaa86
 +			const bool inside = ground.Indoors(p);
 +			if (chance < 0.36f) // drums
 +			{
-+				const vec3 p1 = p - way * 17.6f, p2 = p + way * 17.6f - n * 3.0f, p3 = p + n * 13.0f + way * 2.0f;
++				const vec3 p1 = p - way * 13.2f - n * 12.0f, p2 = p + way * 13.2f - n * 14.0f, p3 = p - n * 2.0f + way * 2.0f;
 +				const bool three = site.R() < 0.4f;
-+				site.Make(p + Up * 30.0f, rust, n, inside, [=](Craft& c) { drum(c, p1, Up, dyes(c)); drum(c, p2, Unit(Up + Scatter(c.Chance) * 0.01f), dyes(c)); if (three) drum(c, p3 + n * 16.0f, Up, dyes(c)); });
-+				solid(p1, 17.0f, 52.0f);
-+				solid(p2, 17.0f, 52.0f);
-+				if (three) solid(p3 + n * 16.0f, 17.0f, 52.0f);
++				site.Make(p + Up * 30.0f, rust, n, inside, [=](Craft& c) { drum(c, p1, Up, dyes(c)); drum(c, p2, Unit(Up + Scatter(c.Chance) * 0.01f), dyes(c)); if (three) drum(c, p3 + n * 12.0f, Up, dyes(c)); });
++				solid(p1, 13.0f, 39.0f);
++				solid(p2, 13.0f, 39.0f);
++				if (three) solid(p3 + n * 12.0f, 13.0f, 39.0f);
 +			}
 +			else if (chance < 0.52f) // tools against the wall, a bucket
 +			{
-+				const vec3 foot = p - n * 6.0f, face = p - n * (r + 0.4f);
++				const vec3 foot = p - n * 11.0f, face = p - n * (r + 0.4f);
 +				site.Make(p + Up * 24.0f, rust, n, inside, [=](Craft& c)
 +				{
-+					tool(c, foot - way * 9.0f, face - way * 7.0f + Up * 58.0f, n, true);
-+					tool(c, foot + way * 6.0f - n * 3.0f, face + way * 8.0f + Up * 55.0f, n, false);
++					tool(c, foot - way * 9.0f, face - way * 7.0f + Up * 42.0f, n, true);
++					tool(c, foot + way * 6.0f - n * 3.0f, face + way * 8.0f + Up * 48.0f, n, false);
 +					const vec3 b = foot + way * 25.0f + n * 4.0f;
 +					c.Metal = 0.5f;
-+					c.Turn({ vec4(b, 0.1f), vec4(b, 6.0f), vec4(b + Up * 13.0f, 8.6f), vec4(b + Up * 13.8f, 9.2f), vec4(b + Up * 14.4f, 8.8f), vec4(b + Up * 13.0f, 8.0f), vec4(b + Up * 3.0f, 6.0f), vec4(b + Up * 3.0f, 0.1f) }, 18, round, steel);
++					c.Turn({ vec4(b, 0.1f), vec4(b, 4.5f), vec4(b + Up * 10.4f, 6.4f), vec4(b + Up * 11.0f, 6.9f), vec4(b + Up * 11.5f, 6.6f), vec4(b + Up * 10.4f, 6.0f), vec4(b + Up * 2.0f, 4.5f), vec4(b + Up * 2.0f, 0.1f) }, 18, round, steel);
 +					std::vector<vec4> handle;
-+					for (int k = 0; k <= 8; k++) handle.push_back(vec4(b + Up * (13.0f - 5.0f * std::sin(k * 0.3927f)) + way * (std::cos(k * 0.3927f) * 8.8f) + n * (std::sin(k * 0.3927f) * 8.0f), 0.45f));
++					for (int k = 0; k <= 8; k++) handle.push_back(vec4(b + Up * (10.4f - 4.0f * std::sin(k * 0.3927f)) + way * (std::cos(k * 0.3927f) * 6.6f) + n * (std::sin(k * 0.3927f) * 6.0f), 0.25f));
 +					c.Turn(handle, 5, Plain, rivet);
 +				});
 +			}
@@ -9146,12 +9321,12 @@ index 00000000..9c5aaa86
 +				rope(c, at + x * c.R(-24.0f, 4.0f) + y * c.R(-20.0f, 20.0f) + Up * 1.3f, c.R(9.0f, 13.0f));
 +				const vec3 o = at + x * 34.0f + y * c.R(-26.0f, 26.0f) + Up * 1.3f;
 +				c.Metal = 0.5f;
-+				c.Turn({ vec4(o, 0.1f), vec4(o, 5.4f), vec4(o + Up * 1.0f, 5.7f), vec4(o + Up * 11.0f, 5.7f), vec4(o + Up * 11.6f, 5.2f), vec4(o + Up * 11.2f, 0.1f) }, 16, round, dyes(c));
-+				const vec3 a = at - x * 30.0f - y * 34.0f + Up * 2.6f, b = a + x * 21.0f + y * 8.0f, w = Unit(cross(b - a, Up));
++				c.Turn({ vec4(o, 0.1f), vec4(o, 3.7f), vec4(o + Up * 0.6f, 3.9f), vec4(o + Up * 8.0f, 3.9f), vec4(o + Up * 8.4f, 3.6f), vec4(o + Up * 8.1f, 0.1f) }, 16, round, dyes(c));
++				const vec3 a = at - x * 30.0f - y * 34.0f + Up * 2.4f, b = a + x * 14.0f + y * 5.0f, w = Unit(cross(b - a, Up));
 +				c.Metal = 0.0f;
-+				c.Pole(a, b, 1.2f, 1.0f, Oak);
++				c.Pole(a, b, 0.7f, 0.6f, Oak);
 +				c.Metal = 0.6f;
-+				c.Beam(b - w * 5.0f, b + w * 5.0f, Up, 3.4f, 3.4f, worn);
++				c.Beam(b - w * 3.0f, b + w * 3.0f, Up, 2.0f, 2.0f, worn);
 +			});
 +		else
 +		{
@@ -9911,10 +10086,10 @@ index 00000000..5175f96a
 +}
 diff --git a/SurrealEngine/Render/NaturalPlants.h b/SurrealEngine/Render/NaturalPlants.h
 new file mode 100644
-index 00000000..b4243f72
+index 00000000..d48f441d
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalPlants.h
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,183 @@
 +#pragma once
 +
 +#include "Math/vec.h"
@@ -9952,11 +10127,14 @@ index 00000000..b4243f72
 +		int Lights = 0; // SceneLighting::Pack
 +		std::vector<vec3> Anchors; // a few open places in it, to find the lights that reach it
 +		int Thing = -1;            // which of them it is part of
++		bool Made = false, Near = false; // by people; only to be seen from near: what is in a hut
 +		uint32_t FirstBroken = 0, BrokenCount = 0; // drawn instead once that is in pieces
 +		BBox Room;                 // Box, and for what can break also where the pieces may land
 +		size_t Caster = 0;         // which range of the shadows of the level is its own
 +	};
-+	struct Bole { vec3 Foot; float Radius, Tall; int Thing = -1; }; // of a tree, or a post, or a round hut: one cannot walk through it
++	struct Bole { vec3 Foot; float Radius, Tall; int Thing = -1; bool Grown = false; }; // of a tree, or a post, or a round hut: one cannot walk through it
++	struct Block { vec3 Middle, Half; float Turn; int Thing = -1; }; // solid, with flat sides: a floor, a step, a rail. Turn: which way its first side looks
++	struct Hinge { int Thing, With; vec3 At, Axis; float Angle; }; // what opens when somebody comes near, how far, and the thing it hangs on, -1 = none
 +	struct Vertex { vec3 Position, Normal; vec4 Color; vec2 UV; }; // Color.w = how much the wind moves it. UV.x: below -5 = a plain leaf, above 5 = a leaf with texture. Below -10 = -10 - how much light gets to it, and UV.y = light around it, 1 = as much as the clump
 +
 +	// Things people made that a shot can break (NaturalBreak.cpp). The pieces are worked out while the level loads: boards and poles as they were put
@@ -10014,7 +10192,7 @@ index 00000000..b4243f72
 +	static vec3 Beside(const UModel* model, const vec3& p);
 +	void OpenAll(bool open);                                               // while it is worked out which lights could shine through
 +
-+	void Clear() { Holes.clear(); Breached = 0; Plants.clear(); Clumps.clear(); Boles.clear(); Things.clear(); Whole.clear(); Crowns.clear(); Gone.clear(); AtNode.clear(); Specks = {}; Vertices.clear(); Indices.clear(); Simple.clear(); }
++	void Clear() { Holes.clear(); Breached = 0; Plants.clear(); Clumps.clear(); Boles.clear(); Blocks.clear(); Hinges.clear(); Rooms.clear(); Things.clear(); Whole.clear(); Crowns.clear(); Gone.clear(); AtNode.clear(); Specks = {}; Vertices.clear(); Indices.clear(); Simple.clear(); }
 +	void Build(const std::vector<UActor*>& actors, RenderDevice* device, const TerrainRefine& terrain);
 +	void AddCasters(ShadowCasters& casters); // once, after Build: it lets go of the geometry, which the renderer has by now
 +	bool Has(const UActor* actor) const { return Plants.find(actor) != Plants.end(); }
@@ -10027,6 +10205,9 @@ index 00000000..b4243f72
 +
 +	std::vector<Clump> Clumps;
 +	std::vector<Bole> Boles;
++	std::vector<Block> Blocks;
++	std::vector<Hinge> Hinges;
++	std::vector<vec4> Rooms; // round ones that one can walk into: no grass grows there
 +	std::vector<vec3> Crowns; // of the trees one can walk up to
 +	std::unordered_map<int, bool> Gone; // surfaces of the map that something else stands in for; true = it still covers all that they did
 +
@@ -10056,6 +10237,9 @@ index 00000000..b4243f72
 +	void Weaken(const TerrainRefine& terrain, Site& site);
 +	void Settle(const TerrainRefine& terrain, Ground& ground, std::vector<Seed>& seeds); // the two homesteads of the Nali (NaturalVillage.cpp)
 +	void Furnish(Site& site, const vec3& middle, const vec3& front, bool lived, UTexture* wood, UTexture* cloth, UTexture* rock); // a house, inside (NaturalHome.cpp)
++	void Chest(Site& site, const vec3& foot, const vec3& x, float w, float d, float h, const vec3& tint, UTexture* wood); // its lid opens
++	void Stairs(Site& site, const vec3& low, const vec3& high, float half, const vec3& tint, UTexture* wood, bool indoors); // steep ones, to walk up
++	void Rail(Site& site, const vec3& a, const vec3& b, const vec3& tint, UTexture* wood, bool indoors);
 +	void Wreck(const TerrainRefine& terrain, Ground& ground, std::vector<Seed>& seeds); // the ship that came down (NaturalShip.cpp)
 +	void Works(const TerrainRefine& terrain, Ground& ground, std::vector<Seed>& seeds); // the mine (NaturalMine.cpp)
 +	void Settle(const Seed& seed, const Ground& ground, const NaturalPlants& models);
@@ -10269,7 +10453,7 @@ index 00000000..bb814e00
 +};
 diff --git a/SurrealEngine/Render/NaturalShip.cpp b/SurrealEngine/Render/NaturalShip.cpp
 new file mode 100644
-index 00000000..262094f2
+index 00000000..e371e8d1
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalShip.cpp
 @@ -0,0 +1,1364 @@
@@ -11482,9 +11666,9 @@ index 00000000..262094f2
 +				// A rail to hold on to; the one on the right has come off in places
 +				const bool broken = (which + side * 3) % 4 == 1;
 +				for (float d : { from + 10.0f, to - 10.0f })
-+					c.Turn({ vec4(in(d, r, 62.0f), 3.4f), vec4(in(d, r + way * 1.5f, 62.0f), 3.2f), vec4(in(d, r + way * 2.0f, 62.0f), 1.3f), vec4(in(d, r + way * 7.0f, 62.0f), 1.3f), vec4(in(d, r + way * 8.5f, 64.0f), 1.3f) }, 8, tube, iron);
-+				if (broken) c.Turn({ vec4(in(from - 2.0f, r + way * 8.5f, 65.0f), 2.0f), vec4(in(from + 14.0f, r + way * 8.5f, 64.6f), 2.0f), vec4(in(middle - 8.0f, r + way * 10.0f, 52.0f), 2.0f), vec4(in(middle + 6.0f, r + way * 9.0f, 34.0f), 1.9f) }, 8, tube, iron * 1.3f);
-+				else c.Turn({ vec4(in(from - 2.0f, r + way * 8.5f, 65.0f), 2.0f), vec4(in(middle, r + way * 8.5f, 64.4f), 2.0f), vec4(in(to + 2.0f, r + way * 8.5f, 65.0f), 2.0f) }, 8, tube, iron * 1.3f);
++					c.Turn({ vec4(in(d, r, 62.0f), 2.6f), vec4(in(d, r + way * 1.5f, 62.0f), 2.4f), vec4(in(d, r + way * 2.0f, 62.0f), 0.9f), vec4(in(d, r + way * 7.0f, 62.0f), 0.9f), vec4(in(d, r + way * 8.5f, 64.0f), 0.9f) }, 8, tube, iron);
++				if (broken) c.Turn({ vec4(in(from - 2.0f, r + way * 8.5f, 65.0f), 1.35f), vec4(in(from + 14.0f, r + way * 8.5f, 64.6f), 1.35f), vec4(in(middle - 8.0f, r + way * 10.0f, 52.0f), 1.35f), vec4(in(middle + 6.0f, r + way * 9.0f, 34.0f), 1.3f) }, 8, tube, iron * 1.3f);
++				else c.Turn({ vec4(in(from - 2.0f, r + way * 8.5f, 65.0f), 1.35f), vec4(in(middle, r + way * 8.5f, 64.4f), 1.35f), vec4(in(to + 2.0f, r + way * 8.5f, 65.0f), 1.35f) }, 8, tube, iron * 1.3f);
 +				// Along the corner of the ceiling: pipes on the left, cables in their tray on the right
 +				if (side == 0)
 +					for (int k = 0; k < 2; k++)
@@ -12372,10 +12556,10 @@ index 00000000..3ea70d47
 +};
 diff --git a/SurrealEngine/Render/NaturalVillage.cpp b/SurrealEngine/Render/NaturalVillage.cpp
 new file mode 100644
-index 00000000..65e55a37
+index 00000000..b660eb4e
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalVillage.cpp
-@@ -0,0 +1,710 @@
+@@ -0,0 +1,1075 @@
 +#include "Precomp.h"
 +#include "NaturalCraft.h"
 +#include "Engine.h"
@@ -12387,7 +12571,10 @@ index 00000000..65e55a37
 +// textures of the map or plain colours. Where: by hand, away from the ways that creatures walk.
 +
 +struct LanternPost { float X, Y, Z, Turn; };
-+static const LanternPost Lanterns[] = { { 2210.0f, -12545.0f, -5758.0f, 0.6f }, { 1395.0f, -12240.0f, -5758.0f, 2.4f }, { 1720.0f, -13035.0f, -5758.0f, 3.6f }, { 2010.0f, -11860.0f, -5758.0f, 2.2f }, { 6395.0f, -7985.0f, -1246.0f, 0.4f }, { 5745.0f, -8515.0f, -1246.0f, 2.6f } };
++static const LanternPost Lanterns[] = { { 2210.0f, -12545.0f, -5758.0f, 0.6f }, { 1395.0f, -12240.0f, -5758.0f, 2.4f }, { 1720.0f, -13035.0f, -5758.0f, 3.6f }, { 2010.0f, -11860.0f, -5758.0f, 2.2f }, { 6395.0f, -7985.0f, -1246.0f, 0.4f }, { 5690.0f, -8612.0f, -1246.0f, 1.2f } };
++
++// In the huts: hung from the roof, and before the fire of the kiln
++static const vec3 HutLamps[] = { vec3(1560.0f, -13120.0f, -5661.0f), vec3(1548.0f, -13129.0f, -5738.0f), vec3(2030.0f, -13250.0f, -5661.0f), vec3(5560.0f, -8560.0f, -1149.0f), vec3(2230.0f, -11680.0f, -5590.0f), vec3(5900.0f, -8870.0f, -1079.0f) };
 +
 +std::vector<vec4> NaturalPlants::LanternLights()
 +{
@@ -12396,7 +12583,77 @@ index 00000000..65e55a37
 +		places.push_back(vec4(post.X + 22.0f * std::cos(post.Turn), post.Y + 22.0f * std::sin(post.Turn), post.Z + 87.0f, 560.0f));
 +	for (const vec3& candle : Candles)
 +		places.push_back(vec4(candle, 210.0f));
++	for (const vec3& lamp : HutLamps)
++		places.push_back(vec4(lamp, 230.0f));
 +	return places;
++}
++
++void NaturalPlants::Chest(Site& site, const vec3& foot, const vec3& x, float w, float d, float h, const vec3& tint, UTexture* wood)
++{
++	const vec3 y = cross(Up, x), lock = foot + y * (d + 1.2f) + Up * (h - 3.0f);
++	const int before = site.Thing, body = site.Thing = Breaks(Thing::Wood, 45.0f);
++	for (float e : { -0.5f, 0.5f }) Boles.push_back({ foot + x * (e * w) - Up * 10.0f, d + 1.0f, h + 15.0f, body });
++	site.Make(foot + Up * (h * 0.5f), wood, Up, true, [=](Craft& c)
++	{
++		for (int i = 0; i < 3; i++)
++			for (float e : { -1.0f, 1.0f })
++			{
++				c.Beam(foot - x * w + y * (d * e) + Up * (h * (i + 0.5f) / 3.0f), foot + x * w + y * (d * e) + Up * (h * (i + 0.5f) / 3.0f), y * e, h / 3.0f - 0.2f, 1.8f, tint * c.R(0.85f, 1.1f));
++				c.Beam(foot + x * (e * w) - y * d + Up * (h * (i + 0.5f) / 3.0f), foot + x * (e * w) + y * d + Up * (h * (i + 0.5f) / 3.0f), x * e, h / 3.0f - 0.2f, 1.8f, tint * c.R(0.85f, 1.1f));
++			}
++		c.Beam(foot - x * w + Up * 1.5f, foot + x * w + Up * 1.5f, Up, d * 2.0f, 1.0f, tint * 0.6f);
++		for (float b : { -0.62f, 0.62f }) c.Beam(foot + x * (b * w) + y * (d + 1.2f) + Up * 0.5f, foot + x * (b * w) + y * (d + 1.2f) + Up * (h - 0.2f), y, 3.6f, 0.5f, vec3(0.16f));
++		c.Frame(lock, x * -1.0f, Up, 2.6f, 3.0f, 0.9f, { vec2(0.0f, -0.4f), vec2(0.0f, 0.6f), vec2(-0.5f, 0.9f), vec2(-2.5f, 0.9f) }, vec3(0.20f, 0.14f, 0.06f), 0.0f, 2);
++		c.Fold(6, 10, [=](float s, float t) { return foot + x * ((2.0f * t - 1.0f) * (w - 1.0f)) + y * ((1.0f - 2.0f * s) * (d - 1.0f)) + Up * (h * 0.32f + 1.2f * NaturalRock::Noise(vec3(s * 3.0f, t * 6.0f, w))); }, [&](float, float) { return c.Bare(0.35f); }, [](float, float t) { return t < 0.4f ? vec3(0.34f, 0.10f, 0.07f) : vec3(0.36f, 0.30f, 0.20f); }); // cloth, folded in it
++	});
++	site.Thing = Breaks(Thing::Wood, 45.0f);
++	Hinges.push_back({ site.Thing, body, foot - y * (d + 1.2f) + Up * (h + 0.3f), x, 1.85f });
++	site.Make(foot + Up * (h + 3.0f), wood, Up, true, [=](Craft& c)
++	{
++		const float rise = d * 0.5f;
++		for (float q : { 0.0f, 0.4f }) // the lid; then its bands
++			for (float band : { -0.62f, 0.62f })
++			{
++				if (q == 0.0f && band > 0.0f) continue;
++				const float from = q == 0.0f ? -w - 1.2f : band * w - 1.8f, to = q == 0.0f ? w + 1.2f : band * w + 1.8f;
++				c.Fold(10, 1, [=](float s, float t) { const float a = 3.14159f * s; return foot + x * mix(to, from, t) + y * (-(d + 1.6f + q) * std::cos(a)) + Up * (h + 0.3f + (rise + q) * std::sin(a)); }, [&](float s, float t) { return q > 0.0f ? c.Bare(0.8f) : vec2(0.27f + 0.21f * s, t * 0.55f); }, [=](float, float) { return q > 0.0f ? Iron * 1.6f : tint * 1.05f; }, 1);
++			}
++		for (float e : { -1.0f, 1.0f }) // its ends
++		{
++			const uint32_t first = c.To.Add(foot + x * (e * (w + 1.1f)) + Up * (h + 0.3f), x * e, vec4(tint * 0.8f, 0.0f), vec2(0.35f, 0.1f));
++			for (int i = 0; i <= 10; i++) { const float a = 0.314159f * i; c.To.Add(foot + x * (e * (w + 1.1f)) - y * ((d + 1.6f) * std::cos(a)) + Up * (h + 0.3f + rise * std::sin(a)), x * e, vec4(tint * 0.8f, 0.0f), vec2(0.27f + 0.016f * i, 0.1f + 0.05f * std::sin(a))); if (i) c.Both({ first, first + (uint32_t)i, first + (uint32_t)i + 1 }); }
++		}
++	});
++	site.Thing = before;
++}
++// As steep as a ladder, but with treads: the engine lets one walk up those. low = where it stands, high = the edge one steps onto
++void NaturalPlants::Stairs(Site& site, const vec3& low, const vec3& high, float half, const vec3& tint, UTexture* wood, bool indoors)
++{
++	const vec3 way = high - low, ahead = Unit(vec3(way.x, way.y, 0.0f)), side(-ahead.y, ahead.x, 0.0f);
++	const int steps = (int)std::ceil(way.z / 19.0f);
++	for (int i = 1; i < steps; i++)
++		Blocks.push_back({ mix(low, high, (float)i / steps) - Up * 1.0f, vec3(5.5f, half, 1.0f), std::atan2(ahead.y, ahead.x), site.Thing });
++	site.Make(mix(low, high, 0.5f), wood, Up, indoors, [=](Craft& c)
++	{
++		for (int i = 1; i < steps; i++)
++		{
++			const vec3 p = mix(low, high, (float)i / steps) - Up * 1.0f;
++			c.Beam(p - side * half, p + side * half, Up, 10.5f, 2.0f, tint * c.R(0.9f, 1.2f));
++		}
++		for (float s : { -1.0f, 1.0f })
++			c.Beam(low + side * (s * (half + 1.0f)) - Up * 5.0f, high + side * (s * (half + 1.0f)) - Up * 1.0f, side * s, 8.5f, 2.2f, tint * 0.85f);
++	});
++}
++void NaturalPlants::Rail(Site& site, const vec3& a, const vec3& b, const vec3& tint, UTexture* wood, bool indoors)
++{
++	const vec3 along = b - a;
++	Blocks.push_back({ mix(a, b, 0.5f) + Up * 17.0f, vec3(length(along) * 0.5f, 1.5f, 17.0f), std::atan2(along.y, along.x), site.Thing });
++	site.Make(mix(a, b, 0.5f) + Up * 17.0f, wood, Up, indoors, [=](Craft& c)
++	{
++		const int posts = std::max((int)std::round(length(along) / 46.0f), 1);
++		for (int i = 0; i <= posts; i++) c.Pole(mix(a, b, (float)i / posts) - Up * 4.0f, mix(a, b, (float)i / posts) + Up * 37.0f, 2.0f, 1.7f, tint);
++		for (float h : { 17.0f, 34.0f }) c.Pole(a + Up * h, b + Up * (h + c.R(-1.0f, 1.0f)), 1.5f, 1.3f, tint, 0.01f);
++	});
 +}
 +
 +void NaturalPlants::Settle(const TerrainRefine& terrain, Ground& ground, std::vector<Seed>& seeds)
@@ -12425,49 +12682,101 @@ index 00000000..65e55a37
 +	};
 +
 +	// ---- things that stand by themselves
-+	auto hut = [&](float x, float y, float z, float r, int kind, float door) // 0 = stone, 1 = mud between timbers, 2 = burnt down
++	auto ring = [&](const vec3& foot, float r, float tall, float door) // posts so close that nobody gets between them, but for the doorway
++	{
++		const float room = (Craft::DoorHalf + 8.0f) / r;
++		const int count = (int)std::ceil((6.2831853f - 2.0f * room) * r / 17.0f);
++		for (int i = 0; i <= count; i++)
++		{
++			const float a = door + mix(room, 6.2831853f - room, (float)i / count);
++			Boles.push_back({ foot + vec3(std::cos(a), std::sin(a), 0.0f) * r - Up * 10.0f, 8.0f, tall + 10.0f, -1 });
++		}
++	};
++	auto leaf = [&](const vec3& foot, const vec3& out, float tall, const vec3& tint) // of a door: opens outwards, and shut it is in the way
++	{
++		const vec3 side(-out.y, out.x, 0.0f);
++		site.Thing = Breaks(Thing::Wood, 60.0f);
++		Hinges.push_back({ site.Thing, -1, foot + side * Craft::DoorHalf + out * 1.2f, Up, 1.9f });
++		for (float d : { -16.0f, 0.0f, 16.0f }) Boles.push_back({ foot + side * d, 9.0f, tall, site.Thing });
++		make(foot + out * 8.0f + Up * 40.0f, wood, Up, false, [=](Craft& c) { c.DoorLeaf(foot, out, tall, tint); });
++		seeds.back().Casts = false; // it will not stay where it is
++		site.Thing = -1;
++	};
++	auto lantern = [&](const vec3& light, float top) // one of HutLamps
++	{
++		site.Make(light, nullptr, Up, true, [=](Craft& c) { const vec3 at = light + Up * 18.5f; c.Lantern(at); c.Turn({ vec4(at, 0.4f), vec4(vec3(at.x, at.y, top), 0.4f) }, 4, Plain, Hemp); });
++		seeds.back().Casts = false; // the light is inside it
++	};
++	auto hut = [&](float x, float y, float z, float r, int kind, float door, int trade) // 0 = stone, 1 = mud between timbers, 2 = burnt down
 +	{
 +		const vec3 foot = floor(x, y, z), out(std::cos(door), std::sin(door), 0.0f);
-+		const float tall = kind == 0 ? 128.0f : 118.0f, eaves = tall - 24.0f, tip = tall + r * 1.12f;
-+		keep(foot, r + 45.0f, r + 5.0f, kind == 2 ? 70.0f : tip);
-+		if (kind == 2)
++		const float tall = 128.0f, eaves = tall - 24.0f, tip = tall + r * 1.12f, in = r - 13.0f, high = 92.0f, under = tip - (tip - eaves) * in / (r + 34.0f);
++		const Craft::Shell shell = { door, (Craft::DoorHalf + 2.0f) / r, high + 4.0f, vec2(1.0f / 128.0f), 1.0f }, plaster = { shell.Door, shell.Gap, shell.Lintel, vec2(1.0f / 190.0f), 1.0f };
++		auto P = [=](float a, float q, float h) { return foot + vec3(std::cos(door + a), std::sin(door + a), 0.0f) * q + Up * h; }; // from the doorway around
++		keep(foot, r + 45.0f);
++		Rooms.push_back(vec4(foot, r + 4.0f));
++		ring(foot, r - 5.0f, kind == 2 ? 60.0f : tip, door);
++		const bool burnt = kind == 2;
++		fprintf(stderr, "Remaster: hut at %.0f %.0f stands at %.1f\n", x, y, foot.z);
++
++		// Its floor: earth, trodden hard
++		auto heights = std::make_shared<std::vector<vec3>>();
++		for (int i = 0; i <= 8; i++)
++			for (int k = 0; k <= 32; k++) { const float q = (in + 8.0f) * i / 8.0f, a = k * 0.1963495f; const vec3 p = foot + vec3(std::cos(a) * q, std::sin(a) * q, 0.0f); heights->push_back(floor(p.x, p.y, p.z)); }
++		site.Near = !burnt;
++		site.Make(foot + Up * 10.0f, mud, Up, true, [=](Craft& c)
++		{
++			const uint32_t first = (uint32_t)c.To.Vertices.size();
++			for (const vec3& p : *heights) c.To.Add(p + Up * (1.3f + 0.5f * NaturalRock::Noise(p * 0.05f)), Up, vec4((burnt ? vec3(0.45f, 0.42f, 0.4f) : vec3(0.85f, 0.82f, 0.76f)) * (0.9f + 0.2f * NaturalRock::Noise(p * 0.03f)), 0.0f), vec2(p.x, p.y) * (1.0f / 150.0f));
++			c.To.Lattice(first, 8, 32, 2, 2);
++		});
++		site.Near = false;
++		auto at = [=](const vec3& p) { return floor(p.x, p.y, p.z) + Up * 1.5f; };
++
++		if (burnt)
 +		{
 +			const std::function<float(float)> broken = [=](float a) { const float n = 0.5f + 0.5f * NaturalRock::Noise(vec3(std::cos(a) * 1.9f, std::sin(a) * 1.9f, 4.0f)) + 0.12f * NaturalRock::Noise(vec3(a * 9.0f, 1.0f, 2.0f)); return 22.0f + 92.0f * n * Ramp(0.10f, 0.55f, std::abs(std::remainder(a - door, 6.2831853f))); };
-+			make(foot, stones, Up, false, [=](Craft& c) { c.HutWall(foot, r, broken, vec4(0.0f, 0.0f, 0.0f, 1.0f / 128.0f), vec3(1.5f, 1.42f, 1.3f), true); });
++			make(foot, stones, Up, false, [=](Craft& c) { c.HutShell(foot, r, broken, in, 0.0f, shell, vec3(1.5f, 1.42f, 1.3f), vec3(1.2f, 1.14f, 1.04f), true); });
 +			make(foot, wood, Up, false, [=](Craft& c)
 +			{
-+				for (int i = 0; i < 9; i++) // what is left of the roof
++				for (int i = 0; i < 11; i++) // what is left of the roof leans on what is left of the walls: one can get in
 +				{
-+					const float a = i * 0.698f + c.R(-0.2f, 0.2f), up = broken(a);
-+					const vec3 o(std::cos(a), std::sin(a), 0.0f);
-+					if (i % 3 == 0) c.Pole(foot + o * (r - 6.0f) + Up * (up - 6.0f), foot - o * (r * c.R(-0.5f, 0.4f)) + Up * c.R(6.0f, 90.0f), 4.2f, 2.2f, Charred, 0.05f);
-+					else c.Pole(foot + o * (r * c.R(0.1f, 0.6f)) + Up * 4.0f, foot + vec3(-o.y, o.x, 0.0f) * (r * c.R(0.4f, 0.8f)) + Up * c.R(3.0f, 26.0f), 4.0f, 2.6f, Charred, 0.05f);
++					const float a = 0.5f + i * 0.53f, up = broken(door + a) - 5.0f, b = a + c.R(-0.5f, 0.5f);
++					c.Pole(P(a, in + 3.0f, up), P(b, c.R(in * 0.45f, in * 0.75f), c.R(3.0f, 7.0f)), 4.0f, 2.4f, Charred, 0.04f);
 +				}
-+				c.Heap(foot, r * 0.8f, 13.0f, vec3(0.05f, 0.046f, 0.042f));
++				c.Pole(P(2.2f, in, broken(door + 2.2f)), P(-1.4f, in, broken(door - 1.4f) + 3.0f), 4.6f, 3.6f, Charred, 0.03f); // one is still up
++				for (int i = 0; i < 16; i++) { const float a = c.R(0.7f, 5.6f), b = c.R(0.0f, 6.28f); const vec3 p = P(a, c.R(20.0f, in - 10.0f), 2.6f), w = vec3(std::cos(b), std::sin(b), 0.0f) * c.R(6.0f, 20.0f); c.Beam(p - w, p + w + Up * c.R(0.0f, 2.0f), Up, c.R(4.0f, 8.0f), 1.8f, Charred * c.R(0.8f, 1.6f)); }
++				const vec3 bed = P(-1.9f, in - 34.0f, 1.0f), u(-std::sin(door - 1.9f), std::cos(door - 1.9f), 0.0f), v(u.y, -u.x, 0.0f); // the frame of a bed
++				for (float e : { -1.0f, 1.0f }) { c.Beam(bed + v * (e * 19.0f) - u * 42.0f + Up * 9.0f, bed + v * (e * 19.0f) + u * (e > 0.0f ? 42.0f : 12.0f) + Up * (e > 0.0f ? 9.0f : 3.0f), Up, 4.0f, 3.0f, Charred * 1.3f); c.Pole(bed + v * (e * 19.0f) - u * 42.0f, bed + v * (e * 19.0f) - u * 42.0f + Up * (18.0f + 6.0f * e), 2.2f, 1.6f, Charred); }
++				for (int i = 0; i < 5; i++) c.Beam(bed - v * 19.0f + u * (16.0f * i - 38.0f) + Up * 8.0f, bed + v * 19.0f + u * (16.0f * i - 38.0f) + Up * 8.0f, Up, 3.0f, 1.2f, Charred);
++				for (float a : { 2.2f, 3.4f, 4.6f }) c.Heap(P(a, in * 0.72f, 0.0f), c.R(16.0f, 26.0f), c.R(5.0f, 9.0f), vec3(0.05f, 0.046f, 0.042f));
 +			});
++			make(P(1.5f, in - 20.0f, 4.0f), mud, Up, false, [=](Craft& c) { c.Pot(P(1.5f, in - 16.0f, 0.5f), 17.0f, Clay * 0.35f, 0); c.Pot(P(1.25f, in - 15.0f, 0.5f), 11.0f, Clay * 0.3f, 1); });
 +			make(foot + out * (r + 10.0f), rock, Up, false, [=](Craft& c)
 +			{
 +				for (int i = 0; i < 26; i++)
 +				{
-+					const float a = c.R(0.0f, 6.28f), far = r + c.R(-20.0f, 60.0f) * c.R(), size = c.R(4.0f, 13.0f);
-+					c.To.Stone(foot + vec3(std::cos(a) * far, std::sin(a) * far, size * 0.25f), vec3(size, size * 0.75f, size * 0.6f), c.Chance);
++					const float a = c.R(0.35f, 5.93f), far = r + c.R(-34.0f, 60.0f) * c.R(), size = c.R(4.0f, 11.0f);
++					c.To.Stone(P(a, far, size * 0.25f), vec3(size, size * 0.75f, size * 0.6f), c.Chance);
 +				}
 +			});
++			Chest(site, at(P(3.05f, in - 18.0f, 0.0f)), vec3(-std::sin(door + 3.05f), std::cos(door + 3.05f), 0.0f) * -1.0f, 17.0f, 9.0f, 15.0f, Charred * 2.4f, wood);
 +			return;
 +		}
++		const std::function<float(float)> even = [=](float) { return tall; };
 +		if (kind == 0)
-+			make(foot, stones, Up, false, [=](Craft& c) { c.HutWall(foot, r, [=](float) { return tall; }, vec4(0.0f, 0.0f, 0.0f, 1.0f / 128.0f), vec3(1.75f, 1.62f, 1.42f), false); });
++			make(foot, stones, Up, false, [=](Craft& c) { c.HutShell(foot, r, even, in, under, shell, vec3(1.75f, 1.62f, 1.42f), vec3(1.35f, 0.98f, 0.92f), false); });
 +		else
 +		{
-+			make(foot, mud, Up, false, [=](Craft& c) { c.HutWall(foot, r, [=](float) { return tall; }, vec4(0.0f, 0.0f, 0.0f, 1.0f / 190.0f), vec3(2.15f, 2.45f, 2.6f), false); });
-+			make(foot, stones, Up, false, [=](Craft& c) { c.HutWall(foot, r + 5.0f, [=](float) { return 24.0f; }, vec4(0.0f, 0.0f, 0.0f, 1.0f / 128.0f), vec3(1.7f, 1.6f, 1.45f), false); });
++			make(foot, mud, Up, false, [=](Craft& c) { c.HutShell(foot, r, even, in, under, plaster, vec3(2.15f, 2.45f, 2.6f), vec3(1.7f, 1.75f, 1.65f), false); });
++			make(foot, stones, Up, false, [=](Craft& c) { c.HutShell(foot, r + 5.0f, [=](float) { return 24.0f; }, r - 2.0f, 24.0f, shell, vec3(1.7f, 1.6f, 1.45f), vec3(0.0f), false); });
 +		}
++		const vec3 tint = kind ? OldOak : Oak * 0.8f, hang = foot + out * (r - 1.0f) + Up * 1.0f;
++		const float a = door + 1.15f;
++		const vec3 o(std::cos(a), std::sin(a), 0.0f);
 +		make(foot, wood, Up, false, [=](Craft& c)
 +		{
-+			const vec3 tint = kind ? OldOak : Oak * 0.8f;
-+			c.Door(foot + out * (r * 1.03f + 2.0f), out, 82.0f, tint);
-+			const float a = door + 1.15f;
-+			const vec3 o(std::cos(a), std::sin(a), 0.0f);
++			c.DoorFrame(hang, out, high, tint);
 +			c.Window(foot + o * (r * 1.02f + 1.0f) + Up * 66.0f, o, Up, tint, true);
 +			for (int i = 0; i < 16; i++) // rafters
 +			{
@@ -12478,37 +12787,276 @@ index 00000000..65e55a37
 +					c.Pole(foot + w * (r * 1.045f + 1.0f) + Up * 18.0f, foot + w * (r * 0.995f + 1.5f) + Up * (tall - 6.0f), 4.4f, 3.8f, OldOak, 0.012f);
 +			}
 +		});
++		leaf(hang, out, high, tint);
++		const vec3 step[2] = { floor(x + out.x * (r + 20.0f), y + out.y * (r + 20.0f), z), floor(x + out.x * (r + 52.0f) - out.y * 6.0f, y + out.y * (r + 52.0f) + out.x * 6.0f, z) };
++		make(step[0], rock, Up, false, [=](Craft& c) { for (const vec3& p : step) c.To.Stone(p - Up * 0.6f, vec3(17.0f, 13.0f, 3.0f), c.Chance); });
 +		const vec3 tone = kind ? OldHay : Hay;
 +		make(foot + Up * 10.0f, nullptr, Up, false, [=](Craft& c) { c.Cone(foot, r + 34.0f, eaves, tip, tone); });
++
++		// ---- what is in it
++		site.Near = true;
++		auto within = [&](const vec3& p, UTexture* skin, std::function<void(Craft&)> how) { site.Make(p, skin, Up, true, std::move(how)); };
++		auto solid = [&](const vec3& p, float q, float h) { Boles.push_back({ vec3(p.x, p.y, foot.z - 10.0f), q, h + 10.0f, site.Thing }); };
++		auto along = [=](float w) { return vec3(-std::sin(door + w), std::cos(door + w), 0.0f); }; // the wall there, to the left of who stands in the middle
++		auto inward = [=](float w) { return vec3(-std::cos(door + w), -std::sin(door + w), 0.0f); };
++		auto shelf = [&](float w, float half, float h, int things) // a board against the wall, with pots
++		{
++			const vec3 m = P(w, in - 9.0f, h), u = along(w);
++			within(m, wood, [=](Craft& c)
++			{
++				c.Beam(m - u * half, m + u * half, Up, 11.0f, 1.8f, tint * 1.1f);
++				for (float e : { -0.75f, 0.75f }) c.Pole(m + u * (half * e) - inward(w) * 5.0f - Up * 9.0f, m + u * (half * e) + inward(w) * 4.0f - Up * 1.0f, 1.2f, 1.0f, tint);
++			});
++			site.Thing = Breaks(Thing::Clay, 5.0f);
++			within(m + Up * 5.0f, mud, [=](Craft& c) { for (int i = 0; i < things; i++) c.Pot(m + u * (half * (1.8f * (i + 0.5f) / things - 0.9f) + c.R(-1.0f, 1.0f)) + Up * 0.9f, c.R(6.0f, 11.0f), mix(Clay, vec3(0.28f, 0.26f, 0.2f), c.R()), (int)c.R(0.0f, 3.0f)); });
++			site.Thing = -1;
++		};
++		auto sleeper = [&](float w, float q, const vec3& dye) // a bed on the floor, along the wall
++		{
++			const vec3 m = at(P(w, q, 0.0f)), u = along(w), v = inward(w);
++			within(m + Up * 6.0f, cloth, [=](Craft& c)
++			{
++				c.Cushion(m, u, v, 44.0f, 19.0f, 7.0f, vec3(0.75f, 0.66f, 0.5f));
++				c.Cushion(m - u * 33.0f + Up * 5.5f, u, v, 8.0f, 14.0f, 5.0f, vec3(1.1f, 1.0f, 0.85f));
++				c.Blanket(m + u * 9.0f + Up * 5.5f, u, v, 32.0f, 18.5f, 5.0f, [=](float, float t) { const float band = t * 7.0f - std::floor(t * 7.0f); return band < 0.3f ? dye : band < 0.42f ? dye * 0.45f : vec3(0.95f, 0.80f, 0.58f); });
++			});
++		};
++		auto seat = [&](const vec3& p) { const vec3 m = at(p); within(m + Up * 8.0f, wood, [=](Craft& c) { c.Log(m - Up * 2.0f, m + Up * 17.0f, 8.0f, tint); }); solid(m, 7.5f, 17.0f); };
++		within(foot + Up * (tall + 10.0f), nullptr, [=](Craft& c) { c.HutRoof(foot, r + 34.0f, in, eaves, tip, tone); });
++		within(foot + o * in + Up * 66.0f, wood, [=](Craft& c) { c.Window(foot + o * (in - 2.0f) + Up * 66.0f, o * -1.0f, Up, tint, false); for (size_t v = c.To.Vertices.size() - 4; v < c.To.Vertices.size(); v++) c.To.Vertices[v].Color = vec4(0.20f, 0.25f, 0.33f, -2.0f); });
++		if (trade == 0) // the potter
++		{
++			lantern(HutLamps[0], tip - 20.0f);
++			const float back = 3.0f;
++			const vec3 k = at(P(back, in - 42.0f, 0.0f)), v = inward(back), u = along(back);
++			solid(k, 37.0f, 70.0f);
++			within(k + v * 20.0f + Up * 20.0f, mud, [=](Craft& c) // the kiln, and a pipe for its smoke
++			{
++				c.Turn({ vec4(k - Up * 3.0f, 38.0f), vec4(k + Up * 12.0f, 38.0f), vec4(k + Up * 30.0f, 33.5f), vec4(k + Up * 45.0f, 24.0f), vec4(k + Up * 54.0f, 12.0f), vec4(k + Up * 57.0f, 8.0f), vec4(k + Up * 190.0f, 7.0f) }, 30, vec4(0.0f, 2.0f, 0.0f, 1.0f / 190.0f), vec3(2.3f, 1.75f, 1.3f), 1.6f);
++			});
++			within(k + v * 42.0f + Up * 18.0f, rock, [=](Craft& c)
++			{
++				for (int i = 0; i < 9; i++) { const float q = 3.14159f * i / 8.0f, size = c.R(4.0f, 5.2f); c.To.Stone(k + v * 38.5f + u * (13.5f * std::cos(q)) + Up * (7.0f + 14.5f * std::sin(q)), vec3(size, size * 0.9f, size * 0.85f), c.Chance); }
++				const vec3 mouth = k + v * 41.0f + Up * 7.0f;
++				const uint32_t first = c.To.Add(mouth - Up * 7.0f, v, vec4(0.02f, 0.012f, 0.01f, 0.0f), c.Bare(1.0f));
++				for (int i = 0; i <= 12; i++) { const float q = 3.14159f * i / 12.0f; c.To.Add(mouth + u * (12.0f * std::cos(q)) + Up * (13.0f * std::sin(q) - (i == 0 || i == 12 ? 7.0f : 0.0f)), v, vec4(0.03f, 0.014f, 0.01f, 0.0f), c.Bare(1.0f)); if (i) c.Both({ first, first + (uint32_t)i, first + (uint32_t)i + 1 }); }
++				c.Metal = 2.0f;
++				for (int i = 0; i < 26; i++) c.Ball(k + v * c.R(41.3f, 43.5f) + u * c.R(-10.0f, 10.0f) + Up * (0.8f + c.R() * c.R() * 6.0f), c.R(0.8f, 1.9f), vec3(2.2f, 0.45f, 0.06f) * c.R(0.3f, 1.0f));
++				c.Metal = 0.0f;
++			});
++			const vec3 w = at(P(-1.75f, in - 46.0f, 0.0f)), n = inward(-1.75f);
++			solid(w, 13.0f, 32.0f);
++			within(w + Up * 16.0f, stones, [=](Craft& c) { c.Turn({ vec4(w + Up * 2.5f, 0.1f), vec4(w + Up * 2.5f, 15.0f), vec4(w + Up * 6.5f, 15.0f), vec4(w + Up * 6.5f, 0.1f) }, 24, vec4(0.0f, 1.0f, 0.0f, 1.0f / 128.0f), vec3(1.5f), 0.2f); });
++			within(w + Up * 20.0f, wood, [=](Craft& c) // the wheel, kicked with the foot
++			{
++				c.Turn({ vec4(w, 1.5f), vec4(w + Up * 29.0f, 1.5f) }, 8, Craft::Plank(0.4f), OldOak);
++				c.Turn({ vec4(w + Up * 29.0f, 0.1f), vec4(w + Up * 29.0f, 8.5f), vec4(w + Up * 31.0f, 8.5f), vec4(w + Up * 31.0f, 0.1f) }, 20, vec4(0.0f, 0.24f, 0.0f, 1.0f / 105.0f), OldOak);
++				for (float e : { -1.0f, 1.0f }) { const vec3 s = vec3(-n.y, n.x, 0.0f) * (e * 18.0f); c.Pole(w + s - Up * 1.0f, w + s + Up * 27.0f, 1.8f, 1.6f, tint); c.Pole(w + s - n * 26.0f - Up * 1.0f, w + s * 0.8f - n * 26.0f + Up * 22.0f, 1.8f, 1.6f, tint); c.Pole(w + s + Up * 22.0f, w + s * 0.85f - n * 29.0f + Up * 21.0f, 1.5f, 1.4f, tint); }
++				c.Beam(w - n * 26.0f - vec3(-n.y, n.x, 0.0f) * 19.0f + Up * 23.0f, w - n * 26.0f + vec3(-n.y, n.x, 0.0f) * 19.0f + Up * 23.0f, Up, 10.0f, 2.2f, tint);
++			});
++			within(w + Up * 33.0f, nullptr, [=](Craft& c) { const vec3 b = w + Up * 31.0f; c.Turn({ vec4(b, 3.4f), vec4(b + Up * 2.0f, 4.4f), vec4(b + Up * 5.0f, 5.0f), vec4(b + Up * 8.0f, 4.0f), vec4(b + Up * 9.5f, 4.3f), vec4(b + Up * 9.2f, 3.7f), vec4(b + Up * 5.0f, 4.2f), vec4(b + Up * 2.0f, 0.1f) }, 20, Plain, vec3(0.17f, 0.12f, 0.09f), 0.1f); }); // still wet
++			shelf(1.95f, 25.0f, 44.0f, 5); shelf(1.95f, 25.0f, 68.0f, 6); shelf(-2.45f, 22.0f, 56.0f, 5);
++			const vec3 heap = at(P(-0.95f, in - 20.0f, 0.0f));
++			within(heap + Up * 6.0f, mud, [=](Craft& c) { c.Turn({ vec4(heap - Up * 2.0f, 19.0f), vec4(heap + Up * 5.0f, 16.0f), vec4(heap + Up * 11.0f, 9.0f), vec4(heap + Up * 14.0f, 0.5f) }, 20, vec4(0.0f, 1.0f, 0.0f, 1.0f / 150.0f), vec3(1.5f, 1.05f, 0.75f), 4.0f); });
++			site.Thing = Breaks(Thing::Clay, 8.0f);
++			const vec3 jars = at(P(2.55f, in - 15.0f, 0.0f));
++			solid(jars, 9.0f, 24.0f);
++			within(jars + Up * 8.0f, mud, [=](Craft& c) { c.Pot(jars, 24.0f, Clay, 0); c.Pot(jars + along(2.55f) * -16.0f, 17.0f, Clay * 0.8f, 2); });
++			site.Thing = Breaks(Thing::Clay, 5.0f);
++			const vec3 rows = at(P(0.9f, in - 32.0f, 0.0f)), ru = along(0.9f), rv = inward(0.9f);
++			within(rows + Up * 3.0f, nullptr, [=](Craft& c) { for (int i = 0; i < 8; i++) { const vec3 b = rows + ru * (8.5f * (i % 4) - 13.0f) + rv * (8.5f * (i / 4)) + Up * 0.4f; c.Turn({ vec4(b, 1.6f), vec4(b + Up * 1.2f, 2.8f), vec4(b + Up * 2.8f, 3.4f), vec4(b + Up * 2.6f, 3.0f), vec4(b + Up * 0.8f, 0.1f) }, 14, Plain, mix(Clay, vec3(0.20f, 0.14f, 0.10f), c.R()), 0.08f); } }); // bowls that dry
++			site.Thing = -1;
++		}
++		else if (trade == 1) // the healer
++		{
++			lantern(HutLamps[2], tip - 20.0f);
++			const float back = 3.14159f;
++			const vec3 k = at(P(back, in - 20.0f, 0.0f)), v = inward(back), u = along(back);
++			for (float e : { -14.0f, 14.0f }) solid(k + u * e, 11.0f, 30.0f);
++			within(k + Up * 15.0f, stones, [=](Craft& c)
++			{
++				c.Grain = 1.0f / 128.0f;
++				for (float e : { -1.0f, 1.0f }) c.Beam(k + u * (e * 17.0f) - Up * 3.0f, k + u * (e * 17.0f) + Up * 26.0f, v, 9.0f, 16.0f, vec3(1.6f, 1.5f, 1.3f));
++				c.Beam(k - u * 29.0f + Up * 28.0f, k + u * 29.0f + Up * 28.0f, Up, 23.0f, 5.0f, vec3(1.8f, 1.7f, 1.5f));
++			});
++			site.Thing = Breaks(Thing::Clay, 8.0f);
++			within(k + v * 8.0f + Up * 44.0f, nullptr, [=](Craft& c) // the sun of the Nali, and what is brought to it
++			{
++				const vec3 sun = k - v * 7.0f + Up * 50.0f, gold(0.60f, 0.40f, 0.11f);
++				c.Turn({ vec4(sun - v * 0.8f, 0.1f), vec4(sun - v * 0.8f, 9.0f), vec4(sun, 9.4f), vec4(sun + v * 1.0f, 8.4f), vec4(sun + v * 2.2f, 4.0f), vec4(sun + v * 2.6f, 0.1f) }, 24, Plain, gold);
++				for (int i = 0; i < 12; i++) { const float q = i * 0.5235988f; const vec3 ray = u * std::cos(q) + Up * std::sin(q); c.Turn({ vec4(sun + ray * 10.0f, 1.5f), vec4(sun + ray * (i % 2 ? 15.0f : 18.5f), 0.15f) }, 6, Plain, gold * 0.9f); }
++				c.Turn({ vec4(k - v * 7.0f + Up * 30.5f, 4.0f), vec4(k - v * 7.0f + Up * 32.0f, 3.6f), vec4(k - v * 7.0f + Up * 40.5f, 0.8f) }, 10, Plain, gold * 0.6f);
++				for (float e : { -21.0f, -14.0f, 17.0f, 23.0f }) c.Candle(k + u * e + v * 2.0f + Up * 30.5f, c.R(3.5f, 7.0f), true);
++				const vec3 b = k + v * 5.0f + Up * 30.5f;
++				c.Turn({ vec4(b, 2.5f), vec4(b + Up * 1.4f, 4.6f), vec4(b + Up * 3.0f, 5.6f), vec4(b + Up * 2.8f, 5.1f), vec4(b + Up * 1.2f, 0.1f) }, 18, Plain, Clay);
++				for (int i = 0; i < 7; i++) c.Ball(b + u * (2.8f * std::cos(i * 1.05f)) * (i ? 1.0f : 0.0f) + v * (2.8f * std::sin(i * 1.05f)) * (i ? 1.0f : 0.0f) + Up * (i ? 3.2f : 4.8f), 1.55f, mix(vec3(0.42f, 0.07f, 0.03f), vec3(0.36f, 0.30f, 0.05f), c.R()));
++			});
++			site.Thing = -1;
++			within(foot + Up * 3.0f, nullptr, [=](Craft& c) { c.Mat(at(P(back, 8.0f, 0.0f)), v, u, 24.0f, 30.0f); });
++			within(foot + Up * 110.0f, nullptr, [=](Craft& c) { for (int i = 0; i < 11; i++) { const float q = 0.9f + i * 0.45f; c.Herbs(P(q, in * 0.82f, under - 2.0f), i); } });
++			sleeper(-1.65f, in - 24.0f, vec3(0.25f, 0.34f, 0.20f));
++			shelf(2.1f, 18.0f, 48.0f, 6); shelf(2.1f, 18.0f, 68.0f, 5);
++			const vec3 m = at(P(1.15f, in - 24.0f, 0.0f));
++			seat(m);
++			within(m + Up * 22.0f, nullptr, [=](Craft& c) { const vec3 b = m + Up * 17.0f; c.Turn({ vec4(b, 2.6f), vec4(b + Up * 1.0f, 2.2f), vec4(b + Up * 4.5f, 3.7f), vec4(b + Up * 4.5f, 3.0f), vec4(b + Up * 1.8f, 0.1f) }, 14, Plain, vec3(0.20f, 0.19f, 0.17f)); c.Turn({ vec4(b + Up * 2.4f, 1.0f), vec4(b + Up * 9.0f + along(1.15f) * 3.6f, 0.7f) }, 8, Plain, vec3(0.16f, 0.15f, 0.14f)); }); // herbs are ground in it
++			Chest(site, at(P(-2.55f, in - 15.0f, 0.0f)), along(-2.55f) * -1.0f, 15.0f, 8.5f, 14.0f, Oak * 0.6f, wood);
++		}
++		else // the carpenter
++		{
++			lantern(HutLamps[3], tip - 20.0f);
++			const float back = 2.7f;
++			const vec3 k = at(P(back, in - 22.0f, 0.0f)), v = inward(back), u = along(back);
++			for (float e : { -30.0f, -10.0f, 10.0f, 30.0f }) solid(k + u * e, 11.0f, 36.0f);
++			within(k + v * 6.0f + Up * 30.0f, wood, [=](Craft& c)
++			{
++				for (float e : { -1.0f, 0.0f, 1.0f }) c.Beam(k - u * 44.0f + v * (e * 8.3f) + Up * 34.0f, k + u * 44.0f + v * (e * 8.3f) + Up * 34.0f, Up, 8.0f, 3.2f, Oak * c.R(0.75f, 0.95f));
++				for (float e : { -1.0f, 1.0f }) for (float f : { -1.0f, 1.0f }) c.Beam(k + u * (e * 36.0f) + v * (f * 9.5f) - Up * 2.0f, k + u * (e * 36.0f) + v * (f * 8.0f) + Up * 32.5f, v, 5.0f, 5.0f, Oak * 0.7f);
++				c.Beam(k - u * 36.0f + Up * 9.0f, k + u * 36.0f + Up * 9.0f, v, 5.0f, 3.0f, Oak * 0.65f);
++				c.Beam(k - u * 20.0f + v * 2.0f + Up * 37.0f, k + u * 24.0f + v * 5.0f + Up * 37.0f, Up, 8.5f, 2.4f, Oak * 1.5f); // what he was planing
++				const vec3 m = k - u * 33.0f + v * 1.0f + Up * 36.0f; // his mallet
++				c.Pole(m, m + u * 9.0f + v * 4.0f + Up * 0.3f, 0.75f, 0.7f, Oak); c.Turn({ vec4(m - u * 2.0f + v * 3.2f + Up * 1.9f, 2.1f), vec4(m + u * 1.8f - v * 4.0f + Up * 1.9f, 2.1f) }, 10, Craft::Plank(0.7f), Oak * 0.8f);
++				for (int i = 0; i < 6; i++) { const float q = 1.55f + 0.13f * i; c.Beam(at(P(q, in - 20.0f - c.R(0.0f, 5.0f), 0.0f)), P(q + c.R(-0.03f, 0.03f), in - 3.0f, c.R(88.0f, 104.0f)), inward(q), c.R(7.0f, 11.0f), 1.9f, Oak * c.R(0.8f, 1.3f)); } // boards
++			});
++			within(k + v * 20.0f + Up * 4.0f, nullptr, [=](Craft& c) // shavings
++			{
++				for (int i = 0; i < 130; i++) { const float q = c.R(0.0f, 6.28f), far = 40.0f * std::sqrt(c.R()); const vec3 n = Unit(Scatter(c.Chance) * 0.6f + Up); c.Straw(at(k + u * (std::cos(q) * far) + v * (14.0f + std::sin(q) * far * 0.6f)) + Up * 0.4f, Unit(cross(n, Scatter(c.Chance))), n, c.R(2.0f, 5.0f), c.R(1.0f, 2.0f), vec3(0.50f, 0.37f, 0.20f) * c.R(0.7f, 1.1f), 2.0f); }
++			});
++			within(k + Up * 42.0f, nullptr, [=](Craft& c) // saw and chisels
++			{
++				const vec3 b = k + u * 32.0f - v * 2.0f + Up * 36.2f, steel(0.20f, 0.21f, 0.23f);
++				c.Beam(b - u * 9.0f, b + u * 9.0f, Up, 4.2f, 0.25f, steel); c.Turn({ vec4(b + u * 9.0f, 0.9f), vec4(b + u * 13.0f, 1.1f) }, 6, Plain, vec3(0.16f, 0.09f, 0.05f));
++				for (int i = 0; i < 4; i++) { const vec3 q = k + u * (-6.0f + 3.2f * i) - v * 9.0f + Up * 36.4f; c.Turn({ vec4(q, 0.65f), vec4(q - v * 1.0f + u * c.R(-0.4f, 0.4f) + Up * 0.0f, 0.7f), vec4(q - v * 3.4f, 0.6f) }, 6, Plain, vec3(0.20f, 0.11f, 0.05f)); c.Turn({ vec4(q, 0.35f), vec4(q + v * 4.5f, 0.35f) }, 4, Plain, steel); }
++			});
++			const vec3 g = at(P(-2.62f, in - 24.0f, 0.0f)); // a Nali that still stands half in its log
++			solid(g, 11.0f, 70.0f);
++			within(g + Up * 34.0f, wood, [=](Craft& c)
++			{
++				c.Turn({ vec4(g - Up * 2.0f, 12.0f), vec4(g + Up * 20.0f, 11.6f), vec4(g + Up * 26.0f, 11.2f), vec4(g + Up * 27.0f, 7.4f), vec4(g + Up * 38.0f, 6.0f), vec4(g + Up * 48.0f, 7.4f), vec4(g + Up * 53.0f, 6.6f), vec4(g + Up * 55.0f, 2.6f), vec4(g + Up * 60.0f, 2.2f), vec4(g + Up * 62.5f, 3.6f), vec4(g + Up * 68.0f, 4.0f), vec4(g + Up * 74.0f, 2.6f), vec4(g + Up * 76.0f, 0.2f) }, 18, vec4(0.0f, 1.0f, 0.0f, 1.0f / 105.0f), Oak * 1.05f, 0.9f);
++				const vec3 n = inward(-2.62f), m(-n.y, n.x, 0.0f);
++				for (float e : { -1.0f, 1.0f }) { c.Pole(g + m * (e * 7.0f) + Up * 50.0f, g + m * (e * 9.0f) + n * 2.0f + Up * 36.0f, 2.0f, 1.6f, Oak * 1.1f); c.Pole(g + m * (e * 9.0f) + n * 2.0f + Up * 36.0f, g + m * (e * 2.0f) + n * 8.0f + Up * 44.0f, 1.7f, 1.3f, Oak * 1.1f); } // its hands together
++			});
++			const vec3 h1 = P(-2.15f, in - 2.0f, 84.0f), h2 = P(-0.75f, in - 2.0f, 84.0f), hu = Unit(h2 - h1), hv(-hu.y, hu.x, 0.0f); // he sleeps in the air
++			const float l = length(h2 - h1);
++			within(mix(h1, h2, 0.5f) - Up * 40.0f, cloth, [=](Craft& c)
++			{
++				c.Fold(26, 12, [=](float s, float t) { const float q = 2.0f * s - 1.0f, e = 2.0f * t - 1.0f, wide = 17.0f * (1.0f - 0.85f * std::pow(std::abs(q), 4.0f)); return mix(h1 + hu * 16.0f, h2 - hu * 16.0f, s) + hv * (e * wide) - Up * (44.0f * (1.0f - q * q) + 8.0f - 9.0f * e * e * (1.0f - q * q)); }, [](float s, float t) { return vec2(t * 0.8f, s * 2.4f); }, [](float s, float) { return std::fmod(s * 14.0f, 2.0f) < 1.0f ? vec3(0.85f, 0.74f, 0.55f) : vec3(0.28f, 0.36f, 0.42f); });
++			});
++			within(mix(h1, h2, 0.5f) - Up * 20.0f, nullptr, [=](Craft& c) { for (float e : { 0.0f, 1.0f }) { const vec3 from = e > 0.0f ? h2 : h1, to = e > 0.0f ? h2 - hu * 16.0f - Up * 8.0f : h1 + hu * 16.0f - Up * 8.0f; c.Turn({ vec4(from, 0.7f), vec4(to, 0.7f) }, 5, Plain, Hemp); } });
++			seat(P(3.6f, in - 40.0f, 0.0f));
++			shelf(1.15f - 0.55f, 15.0f, 62.0f, 3);
++			(void)l;
++		}
++		site.Near = false;
 +	};
-+	auto granary = [&](float x, float y, float z, float r)
++	auto granary = [&](float x, float y, float z, float r, float door)
 +	{
-+		const vec3 foot = floor(x, y, z);
-+		keep(foot, r + 30.0f, r * 0.9f, 150.0f);
++		const vec3 foot = floor(x, y, z), o(std::cos(door), std::sin(door), 0.0f), s(-o.y, o.x, 0.0f), deck = foot + Up * 66.0f;
++		const float tall = 98.0f, eaves = 158.0f, tip = 164.0f + r * 1.1f, in = r - 4.0f;
++		keep(foot, r + 30.0f, r + 5.0f, 66.0f);
++		ring(deck, r - 2.0f, tip - 66.0f, door);
++		Blocks.push_back({ deck + o * (r + 14.0f) - Up * 3.0f, vec3(18.0f, 30.0f, 3.0f), door });
++		keep(foot + o * (r + 60.0f), 50.0f);
++		const vec3 low = floor(x + o.x * (r + 84.0f), y + o.y * (r + 84.0f), z);
++		Stairs(site, low, deck + o * (r + 32.0f), 17.0f, OldOak, wood, false);
 +		make(foot, wood, Up, false, [=](Craft& c)
 +		{
 +			for (int i = 0; i < 6; i++)
 +			{
-+				const vec3 o(std::cos(i * 1.0472f + 0.3f), std::sin(i * 1.0472f + 0.3f), 0.0f);
-+				c.Pole(foot + o * (r * 0.84f) - Up * 10.0f, foot + o * (r * 0.76f) + Up * 58.0f, 5.2f, 4.4f, OldOak, 0.01f);
++				const vec3 p(std::cos(door + i * 1.0472f + 0.52f), std::sin(door + i * 1.0472f + 0.52f), 0.0f);
++				c.Pole(foot + p * (r * 0.84f) - Up * 10.0f, foot + p * (r * 0.76f) + Up * 58.0f, 5.2f, 4.4f, OldOak, 0.01f);
 +			}
-+			c.Turn({ vec4(foot + Up * 60.0f, 1.0f), vec4(foot + Up * 60.0f, r + 7.0f), vec4(foot + Up * 66.0f, r + 7.0f), vec4(foot + Up * 66.5f, r - 2.0f) }, 26, vec4(0.0f, 4.0f, 0.0f, 0.01f), OldOak);
-+			c.Turn({ vec4(foot + Up * 66.0f, r - 4.0f), vec4(foot + Up * 98.0f, r), vec4(foot + Up * 142.0f, r - 3.0f) }, 36, vec4(0.0f, std::round(r * 6.28f / 52.0f), 0.0f, 0.0095f), OldOak * 1.15f);
-+			for (float h : { 80.0f, 126.0f })
-+				c.Turn({ vec4(foot + Up * h, r - 1.5f), vec4(foot + Up * (h + 1.0f), r + 2.4f), vec4(foot + Up * (h + 5.0f), r + 2.6f), vec4(foot + Up * (h + 6.0f), r - 1.5f) }, 30, vec4(0.0f, 3.0f, 0.3f, 0.01f), OldOak * 0.7f);
-+			const vec3 o(0.0f, 1.0f, 0.0f), s(1.0f, 0.0f, 0.0f);
-+			c.Window(foot + o * (r + 1.0f) + Up * 104.0f, o, Up, OldOak, false);
-+			for (float k : { -11.0f, 11.0f }) // a ladder
-+				c.Pole(foot + o * (r + 48.0f) + s * k - Up * 3.0f, foot + o * (r + 6.0f) + s * k + Up * 88.0f, 2.2f, 1.9f);
-+			for (float t = 0.12f; t < 0.95f; t += 0.13f)
-+				c.Pole(foot + mix(o * (r + 48.0f) - Up * 3.0f, o * (r + 6.0f) + Up * 88.0f, t) - s * 13.0f, foot + mix(o * (r + 48.0f) - Up * 3.0f, o * (r + 6.0f) + Up * 88.0f, t) + s * 13.0f, 1.5f, 1.5f);
++			c.Turn({ vec4(foot + Up * 60.0f, 1.0f), vec4(foot + Up * 60.0f, r + 7.0f), vec4(foot + Up * 66.0f, r + 7.0f), vec4(foot + Up * 66.5f, 0.1f) }, 26, vec4(0.0f, 4.0f, 0.0f, 0.01f), OldOak);
++			for (int i = 0; i < 4; i++) c.Beam(deck + o * (r - 2.0f + 9.0f * (i + 0.5f)) - s * 30.0f - Up * 1.4f, deck + o * (r - 2.0f + 9.0f * (i + 0.5f)) + s * 30.0f - Up * 1.4f, Up, 8.6f, 2.8f, OldOak * 1.1f);
++			for (float e : { -1.0f, 1.0f }) { c.Pole(foot + o * (r + 28.0f) + s * (e * 26.0f) - Up * 10.0f, deck + o * (r + 28.0f) + s * (e * 26.0f) - Up * 2.0f, 3.4f, 3.0f, OldOak); c.Beam(deck + o * (r - 6.0f) + s * (e * 26.0f) - Up * 5.5f, deck + o * (r + 33.0f) + s * (e * 26.0f) - Up * 5.5f, s, 5.0f, 4.0f, OldOak * 0.9f); }
++			c.HutShell(deck, r, [=](float) { return tall; }, in, tall + 16.0f, { door, (Craft::DoorHalf + 2.0f) / r, 92.0f, vec2(1.0f / 52.0f, 0.0095f), 0.12f }, OldOak * 1.15f, OldOak * 0.9f, false);
++			for (float h : { 14.0f, 60.0f })
++				for (int k = 0; k < 24; k++)
++				{
++					const float a = door + 0.55f + k * 0.2158f, b = a + 0.2158f;
++					c.Beam(deck + vec3(std::cos(a), std::sin(a), 0.0f) * (r * 1.045f) + Up * h, deck + vec3(std::cos(b), std::sin(b), 0.0f) * (r * 1.045f) + Up * h, vec3(std::cos(a + 0.1f), std::sin(a + 0.1f), 0.0f), 4.5f, 2.2f, OldOak * 0.7f);
++				}
++			c.DoorFrame(deck + o * (r - 1.0f) + Up * 1.0f, o, 88.0f, OldOak);
 +		});
++		leaf(deck + o * (r - 1.0f) + Up * 1.0f, o, 88.0f, OldOak);
 +		make(foot, rock, Up, false, [=](Craft& c)
 +		{
 +			for (int i = 0; i < 6; i++) // flat stones that keep the mice out
-+				c.To.Stone(foot + vec3(std::cos(i * 1.0472f + 0.3f), std::sin(i * 1.0472f + 0.3f), 0.0f) * (r * 0.77f) + Up * 55.0f, vec3(12.0f, 11.0f, 3.6f), c.Chance);
++				c.To.Stone(foot + vec3(std::cos(door + i * 1.0472f + 0.52f), std::sin(door + i * 1.0472f + 0.52f), 0.0f) * (r * 0.77f) + Up * 55.0f, vec3(12.0f, 11.0f, 3.6f), c.Chance);
 +		});
-+		make(foot + Up * 10.0f, nullptr, Up, false, [=](Craft& c) { c.Cone(foot, r + 24.0f, 128.0f, 142.0f + r * 1.1f, Hay); });
++		make(foot + Up * 10.0f, nullptr, Up, false, [=](Craft& c) { c.Cone(foot, r + 24.0f, eaves, tip, Hay); });
++		site.Near = true;
++		site.Make(deck + Up * 90.0f, nullptr, Up, true, [=](Craft& c) { c.HutRoof(foot, r + 24.0f, in, eaves, tip, Hay); });
++		lantern(HutLamps[o.y < 0.0f ? 4 : 5], tip - 20.0f);
++		const vec3 m = deck - o * (r * 0.42f) + s * (r * 0.30f);
++		site.Make(deck + Up * 11.0f, mud, Up, true, [=](Craft& c) { c.Turn({ vec4(m + Up * 0.5f, r * 0.44f), vec4(m + Up * 4.0f, r * 0.38f), vec4(m + Up * 9.0f, r * 0.24f), vec4(m + Up * 13.0f, r * 0.08f), vec4(m + Up * 13.8f, 0.1f) }, 24, vec4(0.0f, 3.0f, 0.0f, 1.0f / 50.0f), vec3(2.0f, 1.55f, 0.8f), 1.6f); }); // grain
++		site.Make(deck + Up * 12.0f, nullptr, Up, true, [=](Craft& c)
++		{
++			for (int i = 0; i < 420; i++) { const float a = c.R(0.0f, 6.28f), q = std::sqrt(c.R()); const vec3 n = Unit(vec3(std::cos(a), std::sin(a), 1.2f)); c.Straw(m + vec3(std::cos(a), std::sin(a), 0.0f) * (r * 0.46f * q) + Up * (14.3f * (1.0f - q) + 0.9f), Unit(cross(n, Scatter(c.Chance))), n, c.R(0.9f, 1.8f), c.R(0.5f, 0.8f), vec3(0.50f, 0.36f, 0.14f) * c.R(0.4f, 1.2f), 0.2f); }
++		});
++		site.Make(deck + Up * 12.0f, cloth, Up, true, [=](Craft& c)
++		{
++			for (int i = 0; i < 3; i++)
++			{
++				const vec3 p = deck + vec3(std::cos(door + 3.6f + i * 0.47f), std::sin(door + 3.6f + i * 0.47f), 0.0f) * (r - 19.0f);
++				const float q = 9.5f - i;
++				c.Turn({ vec4(p, q * 0.7f), vec4(p + Up * (q * 0.15f), q), vec4(p + Up * (q * 0.9f), q * 1.06f), vec4(p + Up * (q * 1.6f), q * 0.8f), vec4(p + Up * (q * 2.0f), q * 0.32f), vec4(p + Up * (q * 2.12f), q * 0.28f), vec4(p + Up * (q * 2.5f), q * 0.52f), vec4(p + Up * (q * 2.45f), q * 0.1f) }, 16, vec4(0.0f, 1.0f, 0.0f, 0.012f), vec3(1.0f, 0.85f, 0.62f), 1.2f);
++			}
++		});
++		site.Near = false;
++	};
++	auto lookout = [&](float x, float y, float z, float turn) // a platform on four legs, from where one sees who comes
++	{
++		const vec3 foot = floor(x, y, z), o(std::cos(turn), std::sin(turn), 0.0f), s(-o.y, o.x, 0.0f);
++		const float high = 172.0f, half = 52.0f;
++		const vec3 deck = foot + Up * high;
++		keep(foot, 90.0f);
++		Blocks.push_back({ deck - Up * 3.0f, vec3(half, half, 3.0f), turn });
++		const vec3 low = floor(x + o.x * (half + 104.0f), y + o.y * (half + 104.0f), z);
++		keep(low, 40.0f);
++		Stairs(site, low, deck + o * half, 18.0f, OldOak, wood, false);
++		for (float e : { -1.0f, 1.0f })
++		{
++			Rail(site, deck + s * (e * (half - 3.0f)) - o * (half - 3.0f), deck + s * (e * (half - 3.0f)) + o * (half - 3.0f), OldOak, wood, false);
++			Rail(site, deck + o * (half - 3.0f) + s * (e * 28.0f), deck + o * (half - 3.0f) + s * (e * (half - 3.0f)), OldOak, wood, false);
++			for (float f : { -1.0f, 1.0f }) { const vec3 leg = foot + s * (e * (half + 8.0f)) + o * (f * (half + 8.0f)); Boles.push_back({ leg - Up * 10.0f, 5.0f, high, -1 }); }
++		}
++		Rail(site, deck - o * (half - 3.0f) - s * (half - 3.0f), deck - o * (half - 3.0f) + s * (half - 3.0f), OldOak, wood, false);
++		make(foot + Up * 90.0f, wood, Up, false, [=](Craft& c)
++		{
++			auto leg = [=](float e, float f, float h) { const float out = half + mix(8.0f, -5.0f, h / high); return foot + s * (e * out) + o * (f * out) + Up * h; };
++			for (float e : { -1.0f, 1.0f })
++				for (float f : { -1.0f, 1.0f })
++				{
++					c.Pole(leg(e, f, -12.0f), leg(e, f, high + 92.0f), 5.0f, 3.6f, OldOak, 0.006f);
++					const vec3 a0 = leg(e, f, 24.0f), b0 = e * f > 0.0f ? leg(-e, f, 128.0f) : leg(e, -f, 128.0f); // braces
++					c.Pole(a0, b0, 2.6f, 2.3f, OldOak * 0.9f, 0.01f);
++				}
++			for (int i = 0; i < 12; i++) c.Beam(deck - s * half + o * (half * (2.0f * (i + 0.5f) / 12.0f - 1.0f)) - Up * 1.4f, deck + s * half + o * (half * (2.0f * (i + 0.5f) / 12.0f - 1.0f)) - Up * 1.4f, Up, half / 6.0f - 0.3f, 2.8f, OldOak * c.R(0.95f, 1.2f));
++			for (float e : { -0.86f, 0.0f, 0.86f }) c.Pole(deck + s * (e * half) - o * (half + 6.0f) - Up * 6.0f, deck + s * (e * half) + o * (half + 6.0f) - Up * 6.0f, 3.2f, 3.0f, OldOak * 0.9f);
++			for (float e : { -1.0f, 1.0f }) { c.Pole(deck + s * (e * (half - 9.0f)) - o * (half + 10.0f) + Up * 88.0f, deck + s * (e * (half - 9.0f)) + o * (half + 10.0f) + Up * 88.0f, 2.8f, 2.6f, OldOak); c.Pole(deck + o * (e * (half - 9.0f)) - s * (half + 10.0f) + Up * 91.0f, deck + o * (e * (half - 9.0f)) + s * (half + 10.0f) + Up * 91.0f, 2.8f, 2.6f, OldOak); }
++			for (int k = 0; k < 4; k++) { const vec3 q = k == 0 ? o : k == 1 ? s : k == 2 ? o * -1.0f : s * -1.0f, w(-q.y, q.x, 0.0f); c.Pole(deck + (q + w) * (half + 12.0f) + Up * 84.0f, deck + Up * 136.0f, 2.4f, 1.8f, OldOak); }
++			const vec3 seat = deck - o * 22.0f - s * 20.0f;
++			c.Log(seat - Up * 1.0f, seat + Up * 17.0f, 8.0f, OldOak);
++		});
++		make(deck + Up * 110.0f, nullptr, Up, false, [=](Craft& c)
++		{
++			for (int k = 0; k < 4; k++)
++			{
++				const vec3 q = k == 0 ? o : k == 1 ? s : k == 2 ? o * -1.0f : s * -1.0f, w(-q.y, q.x, 0.0f), a = deck + (q - w) * (half + 20.0f) + Up * 80.0f, b = deck + (q + w) * (half + 20.0f) + Up * 80.0f, t = deck + Up * 140.0f;
++				const vec3 n = Unit(cross(b - a, t - a));
++				c.Thatch({ a, b, t + w * 2.0f, t - w * 2.0f }, n, OldHay); // one sees it from below too
++				const uint32_t first = c.To.Add(a - Up * 2.0f, n * -1.0f, vec4(OldHay * 0.35f, 0.0f), c.Bare(0.6f));
++				c.To.Add(b - Up * 2.0f, n * -1.0f, vec4(OldHay * 0.35f, 0.0f), c.Bare(0.6f));
++				c.To.Add(t - Up * 2.0f, n * -1.0f, vec4(OldHay * 0.2f, 0.0f), c.Bare(0.6f));
++				c.Both({ first, first + 1, first + 2 });
++			}
++			std::vector<vec4> horn; // to call the others
++			const vec3 at = deck - o * (half - 9.0f) + s * 18.0f + Up * 62.0f;
++			for (int i = 0; i <= 12; i++) { const float q = i * 0.17f; horn.push_back(vec4(at + s * (16.0f * std::sin(q)) - Up * (16.0f * (1.0f - std::cos(q))), 0.6f + 0.27f * i)); }
++			horn.push_back(vec4(horn.back().xyz(), 2.9f)); horn.push_back(vec4(horn[9].xyz(), 0.5f));
++			c.Turn(horn, 12, Plain, vec3(0.42f, 0.35f, 0.24f));
++			c.Turn({ vec4(at, 0.3f), vec4(at - o * 4.0f + s * 6.0f + Up * 26.0f, 0.3f), vec4(horn[10].xyz(), 0.3f) }, 4, Plain, Hemp);
++		});
 +	};
 +	auto line = [&](const std::vector<vec3>& corners, float step) // posts along it, on the ground
 +	{
@@ -12589,7 +13137,7 @@ index 00000000..65e55a37
 +						}
 +						else if (crop == 1 && i % 2 == 0) // pumpkins
 +						{
-+							const float size = c.R(5.0f, 9.5f);
++							const float size = c.R(4.0f, 7.5f);
 +							const vec3 orange = mix(vec3(0.50f, 0.21f, 0.035f), vec3(0.30f, 0.27f, 0.06f), c.R() * 0.7f), at = p + vec3(c.R(-6.0f, 6.0f), c.R(-6.0f, 6.0f), size * 0.55f);
 +							const uint32_t first = (uint32_t)c.To.Vertices.size();
 +							for (int u = 0; u <= 8; u++)
@@ -12673,10 +13221,10 @@ index 00000000..65e55a37
 +			else if (kind == 4)
 +			{
 +				c.Turn({ vec4(foot, size * 0.3f), vec4(foot + Up * (size * 0.3f), size * 0.42f), vec4(foot + Up * (size * 0.62f), size * 0.46f), vec4(foot + Up * (size * 0.66f), size * 0.5f), vec4(foot + Up * (size * 0.66f), size * 0.42f), vec4(foot + Up * (size * 0.45f), 0.1f) }, 20, Plain, Hay * 0.8f, 0.5f);
-+				for (int i = 0; i < 9; i++) // apples, or what they have for them
++				for (int i = 0; i < 24; i++) // apples, or what they have for them
 +				{
-+					const vec3 p = foot + Up * (size * 0.55f) + vec3(std::cos(i * 2.4f), std::sin(i * 2.4f), 0.0f) * (size * 0.12f * std::sqrt((float)i));
-+					c.Turn({ vec4(p - Up * 2.6f, 0.3f), vec4(p - Up * 1.8f, 2.0f), vec4(p, 2.8f), vec4(p + Up * 1.8f, 2.0f), vec4(p + Up * 2.4f, 0.3f) }, 8, Plain, mix(vec3(0.45f, 0.08f, 0.04f), vec3(0.42f, 0.36f, 0.08f), c.R()));
++					const vec3 p = foot + Up * (size * 0.62f - 0.1f * i) + vec3(std::cos(i * 2.4f), std::sin(i * 2.4f), 0.0f) * (size * 0.078f * std::sqrt((float)i));
++					c.Turn({ vec4(p - Up * 1.6f, 0.2f), vec4(p - Up * 1.1f, 1.25f), vec4(p, 1.7f), vec4(p + Up * 1.1f, 1.25f), vec4(p + Up * 1.5f, 0.2f) }, 8, Plain, mix(vec3(0.45f, 0.08f, 0.04f), vec3(0.42f, 0.36f, 0.08f), c.R()));
 +				}
 +			}
 +			else if (kind == 5)
@@ -12694,12 +13242,12 @@ index 00000000..65e55a37
 +			for (float d = 0.0f; d < l; d += 240.0f)
 +			{
 +				std::vector<vec3> places;
-+				for (float e = d; e < std::min(d + 240.0f, l); e += 34.0f)
++				for (float e = d; e < std::min(d + 240.0f, l); e += 27.0f)
 +				{
 +					const vec3 p = mix(way[i], way[i + 1], e / l) + side * (Random(chance) - 0.5f) * 26.0f;
 +					places.push_back(floor(p.x, p.y, p.z));
 +				}
-+				make(places[places.size() / 2], rock, Up, false, [=](Craft& c) { for (const vec3& p : places) c.To.Stone(p + Up * 0.2f, vec3(c.R(12.0f, 19.0f), c.R(10.0f, 14.0f), 3.4f), c.Chance); });
++				make(places[places.size() / 2], rock, Up, false, [=](Craft& c) { for (const vec3& p : places) c.To.Stone(p + Up * 0.2f, vec3(c.R(9.0f, 14.0f), c.R(7.5f, 11.0f), 3.0f), c.Chance); });
 +			}
 +		}
 +	};
@@ -12790,9 +13338,9 @@ index 00000000..65e55a37
 +	{
 +		const float z = -5758.0f;
 +		house(vec3(2576.0f, -12428.0f, -5600.0f), z, false, vec3(-1.0f, 0.0f, 0.0f));
-+		hut(1560.0f, -13120.0f, z, 122.0f, 0, 0.75f);
-+		hut(2030.0f, -13250.0f, z, 98.0f, 1, 1.35f);
-+		granary(2230.0f, -11690.0f, z, 60.0f);
++		hut(1560.0f, -13120.0f, z, 122.0f, 0, 0.75f, 0);
++		hut(2030.0f, -13250.0f, z, 98.0f, 1, 1.35f, 1);
++		granary(2230.0f, -11690.0f, z, 64.0f, -1.5708f);
 +		garden(1690.0f, -11690.0f, z, 360.0f, 262.0f, true);
 +		path({ vec3(2262.0f, -12436.0f, z), vec3(1960.0f, -12372.0f, z), vec3(1700.0f, -12280.0f, z), vec3(1330.0f, -12100.0f, z) });
 +		path({ vec3(1960.0f, -12420.0f, z), vec3(1760.0f, -12900.0f, z), vec3(1665.0f, -13030.0f, z) });
@@ -12818,7 +13366,7 @@ index 00000000..65e55a37
 +			c.Turn({ vec4(well + Up * 60.0f + y * -1.6f, 0.5f), vec4(well + Up * 66.0f + y * 6.0f, 0.5f), vec4(well + Up * 60.0f + y * 13.6f, 0.5f) }, 4, Plain, Iron);
 +		});
 +
-+		const vec3 pile = floor(2580.0f, -11972.0f, z);
++		const vec3 pile = floor(2732.0f, -11972.0f, z); // beside the wall that breaks, not before it
 +		keep(pile, 60.0f, 34.0f, 46.0f);
 +		for (float s : { -58.0f, 58.0f }) keep(pile + vec3(s, 0.0f, 0.0f), 40.0f, 30.0f, 46.0f);
 +		make(pile, wood, Up, false, [=](Craft& c) { c.LogPile(pile, vec3(1.0f, 0.0f, 0.0f), 168.0f, 5, 44.0f, OldOak * 1.1f); });
@@ -12870,7 +13418,7 @@ index 00000000..65e55a37
 +					const vec3 top = at + y * (d + c.R(-1.5f, 1.5f)) - Up * 2.0f;
 +					if (i) // fish that dry
 +					{
-+						const float size = c.R(9.0f, 13.0f);
++						const float size = c.R(7.0f, 10.0f);
 +						c.Turn({ vec4(top, 0.4f), vec4(top - Up * 3.0f, 0.5f), vec4(top - Up * 4.5f, 2.6f), vec4(top - Up * 7.0f, 0.7f), vec4(top - Up * (size * 1.1f), 2.4f), vec4(top - Up * (size * 1.6f), 2.0f), vec4(top - Up * (size * 2.0f), 0.3f) }, 6, Plain, mix(vec3(0.30f, 0.27f, 0.21f), vec3(0.26f, 0.15f, 0.07f), c.R()));
 +					}
 +					else // and herbs
@@ -12899,9 +13447,9 @@ index 00000000..65e55a37
 +		const float f = -5742.0f;
 +		make(vec3(2520.0f, -12690.0f, f), wood, Up, true, [=](Craft& c)
 +		{
-+			for (float h : { 74.0f, 104.0f })
++			for (float h : { 64.0f, 90.0f })
 +			{
-+				c.Beam(vec3(2430.0f, -12741.0f, f + h), vec3(2590.0f, -12741.0f, f + h), Up, 13.0f, 2.6f, OldOak);
++				c.Beam(vec3(2430.0f, -12741.0f, f + h), vec3(2590.0f, -12741.0f, f + h), Up, 13.0f, 1.8f, OldOak);
 +				for (float x : { 2450.0f, 2570.0f })
 +					c.Beam(vec3(x, -12745.0f, f + h - 11.0f), vec3(x, -12736.0f, f + h - 1.0f), vec3(1.0f, 0.0f, 0.0f), 3.0f, 3.0f, OldOak * 0.8f);
 +			}
@@ -12919,9 +13467,9 @@ index 00000000..65e55a37
 +		});
 +		make(vec3(2520.0f, -12690.0f, f), mud, Up, true, [=](Craft& c)
 +		{
-+			for (float h : { 74.0f, 104.0f })
++			for (float h : { 64.0f, 90.0f })
 +				for (float x = 2440.0f; x < 2585.0f; x += c.R(12.0f, 22.0f))
-+					c.Pot(vec3(x, -12741.0f + c.R(-1.5f, 1.5f), f + h + 1.2f), c.R(8.0f, 15.0f), mix(Clay, vec3(0.28f, 0.26f, 0.2f), c.R()), (int)c.R(0.0f, 3.0f));
++					c.Pot(vec3(x, -12741.0f + c.R(-1.5f, 1.5f), f + h + 0.9f), c.R(7.0f, 13.0f), mix(Clay, vec3(0.28f, 0.26f, 0.2f), c.R()), (int)c.R(0.0f, 3.0f));
 +		});
 +		make(vec3(2520.0f, -12440.0f, f), cloth, Up, true, [=](Craft& c) // a rug
 +		{
@@ -12945,9 +13493,10 @@ index 00000000..65e55a37
 +		const float z = -1246.0f;
 +		const vec3 front(0.469f, 0.883f, 0.0f), middle(6522.0f, -8375.0f, -1100.0f), side(-front.y, front.x, 0.0f);
 +		house(middle, z, true, front);
-+		hut(5560.0f, -8560.0f, z, 116.0f, 1, 0.35f);
-+		hut(5430.0f, -7900.0f, z, 108.0f, 2, -0.3f);
-+		granary(5900.0f, -8860.0f, z, 56.0f);
++		hut(5560.0f, -8560.0f, z, 116.0f, 1, 0.35f, 2);
++		hut(5430.0f, -7900.0f, z, 108.0f, 2, -0.3f, 3);
++		granary(5900.0f, -8860.0f, z, 62.0f, 1.5708f);
++		lookout(5560.0f, -7640.0f, z, -0.9f);
 +		garden(5215.0f, -8720.0f, z, 270.0f, 216.0f, false);
 +
 +		const vec3 shed = floor(5930.0f, -7600.0f, z);
@@ -12975,8 +13524,8 @@ index 00000000..65e55a37
 +		{
 +			c.Log(block - Up * 6.0f, block + Up * 24.0f, 15.0f, OldOak);
 +			const vec3 head = block + Up * 27.0f + vec3(3.0f, 1.0f, 0.0f), end = head + vec3(-26.0f, 13.0f, 27.0f); // the axe is still in it
-+			c.Pole(head, end, 1.3f, 1.6f, Oak);
-+			c.Beam(head + vec3(-1.0f, 3.0f, 3.0f), head + vec3(4.0f, -2.0f, -6.0f), vec3(0.6f, 0.8f, 0.0f), 9.0f, 1.9f, vec3(0.45f, 0.47f, 0.5f));
++			c.Pole(head, end, 0.75f, 0.9f, Oak);
++			c.Beam(head + vec3(-1.0f, 3.0f, 3.0f), head + vec3(4.0f, -2.0f, -6.0f), vec3(0.6f, 0.8f, 0.0f), 6.5f, 1.3f, vec3(0.45f, 0.47f, 0.5f));
 +			for (int i = 0; i < 12; i++) // split wood around it
 +			{
 +				const float a = c.R(0.0f, 6.28f), far = c.R(24.0f, 58.0f), b = c.R(0.0f, 6.28f);
@@ -13068,7 +13617,7 @@ index 00000000..65e55a37
 +			});
 +			site.Thing = -1;
 +		}
-+		const vec3 pole = floor(6060.0f, -8080.0f, z), hutTop = floor(5560.0f, -8560.0f, z) + Up * 242.0f;
++		const vec3 pole = floor(6060.0f, -8080.0f, z), hutTop = floor(5560.0f, -8560.0f, z) + Up * 252.0f;
 +		keep(pole, 30.0f, 6.0f, 190.0f);
 +		make(pole, wood, Up, false, [=](Craft& c) { c.Pole(pole - Up * 12.0f, pole + Up * 206.0f, 5.0f, 2.8f, OldOak, 0.012f); });
 +		make(mix(pole, hutTop, 0.5f), nullptr, Up, false, [=](Craft& c) { c.Flags(hutTop, pole + Up * 198.0f, 44.0f); });

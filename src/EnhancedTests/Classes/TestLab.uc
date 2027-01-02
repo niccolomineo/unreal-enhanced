@@ -12,6 +12,16 @@ function PostBeginPlay()
 	if (Get("Who") == 0) return;
 	class'GameInfo'.Default.bCastShadow = true; class'GameInfo'.Default.bDecoShadows = true; class'GameInfo'.Default.bUseRealtimeShadow = true; class'GameInfo'.Default.bCastProjectorShadows = true;
 }
+function Stand(vector At, int Yaw, int Who)
+{
+	local Nali N; local Mesh Shape; local rotator R; local vector On, Out;
+	R.Yaw = Yaw; N = Spawn(class'Nali',,, At, R);
+	if (N == None) { Log("TRIAL nobody can stand at " $ At); return; }
+	if (Who == 1) { Shape = class'FemaleOne'.Default.Mesh; N.Mesh = Shape; N.Skin = class'FemaleOne'.Default.Skin; N.DrawScale = class'FemaleOne'.Default.DrawScale; N.PrePivot = class'FemaleOne'.Default.PrePivot; N.SetCollisionSize(17, 39); }
+	if (N.Trace(On, Out, At - vect(0,0,300), At, false) != None) N.SetLocation(On + vect(0,0,1) * N.CollisionHeight);
+	N.GotoState(''); N.SetPhysics(PHYS_None); N.LoopAnim(N.AnimSequence, 0.01); if (Who == 1) N.LoopAnim('Breath1', 0.3); else N.LoopAnim('Breath', 0.3);
+	Log("TRIAL stands " $ N $ " at " $ N.Location);
+}
 function Tick(float Delta)
 {
 	local Actor M; local GlowMesh G; local int I, N; local Actor B; local vector P; local string S; local Mesh Shape; local Pawn Nobody; local SolidMesh H; local vector Way;
@@ -21,6 +31,10 @@ function Tick(float Delta)
 	if (!bReady)
 	{
 		bReady = true; foreach AllActors(class'Enhanced', E) { E.bLean = Get("Lean") == 1; E.bAll = Get("All") == 1; E.Test = Get("Test"); if (Get("Weak") != 0) E.Weak = Get("Weak"); E.Here = -1; } if (Get("Who") == 1) { Guest = Spawn(class'Nali',,, vect(5905,-7480,-1170), rot(0,16384,0)); Log("TRIAL guest " $ Guest $ " shadow " $ Guest.Shadow); } Kind = Get("Light"); Drop = Get("Drop");
+		S = Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Mesh"); // ?Copies=n?Mesh=name: so many copies of one model on the grass of the upper village, to see what many small things cost
+		if (S != "") { Shape = Mesh(DynamicLoadObject("EnhancedArt." $ S, class'Mesh')); N = Sqrt(Get("Copies")); for (I = 0; I < N * N; I++) { H = Spawn(class'SolidMesh',,, vect(5300,-8300,-1215) + vect(1,0,0) * (1000.0 / N * (I % N)) + vect(0,1,0) * (1000.0 / N * (I / N))); H.Mesh = Shape; H.SetCollision(false, false, false); H.bUnlit = true; H.ScaleGlow = 2; H.bHidden = false; } Log("TRIAL copies " $ N * N $ " of " $ Shape); }
+		S = Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Stand"); // ?Stand=x,y,z,yaw,who_...: somebody who stands there, to see how big things are (1 = somebody like the player, 0 = a Nali)
+		while (S != "") { P.X = V.Cut(S, ","); P.Y = V.Cut(S, ","); P.Z = V.Cut(S, ","); I = int(V.Cut(S, ",")); N = int(V.Cut(S, "_")); Stand(P, I, N); }
 		if (Get("Bare") == 1) foreach AllActors(class'Actor', M) if (M.IsA('EnhancedSpray')) M.bHidden = true;
 		if (Get("Bare") == 1) foreach AllActors(class'Actor', M) if (M.Mesh != None && (Left(M.Mesh.Name, 5) == "Plant" || Left(M.Mesh.Name, 4) == "Fall" || Left(M.Mesh.Name, 4) == "Leaf" || Left(M.Mesh.Name, 5) == "Grass")) M.DrawType = DT_None;
 		if (Get("Solid") == 1)
