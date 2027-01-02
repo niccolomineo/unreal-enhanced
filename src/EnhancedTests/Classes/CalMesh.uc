@@ -1,7 +1,7 @@
 class CalMesh extends Actor;
-#exec TEXTURE IMPORT NAME=CalGrey FILE="Textures/CalGrey.png" MIPS=ON
-#exec TEXTURE IMPORT NAME=CalLight FILE="Textures/CalLight.png" MIPS=OFF
-#exec MESH MODELIMPORT STATICMESH MODELFILE="Models/Plate.obj" UV2="Models/Plate_uv2.obj" NAME=Plate
+#exec TEXTURE IMPORT NAME=CalGrey FILE="../EnhancedTests/Textures/CalGrey.png" MIPS=ON
+#exec TEXTURE IMPORT NAME=CalLight FILE="../EnhancedTests/Textures/CalLight.png" MIPS=OFF
+#exec MESH MODELIMPORT STATICMESH MODELFILE="../EnhancedTests/Models/Plate.obj" UV2="../EnhancedTests/Models/Plate_uv2.obj" NAME=Plate
 #exec STATICMESH UV2 MESH=Plate MODE=UV2_TextureOverlay STYLE=STY_Modulated
 #exec MESHMAP SETTEXTURE MESHMAP=Plate NUM=0 TEXTURE=CalGrey
 defaultproperties

@@ -1,8 +1,8 @@
 // One of the models that stand in for the old surfaces. Its light comes with it: Sprite is laid over it
 class EnhancedMesh extends Actor;
-#exec TEXTURE IMPORT NAME=Grit FILE="Textures/Grit.png" MIPS=ON LODSET=LODSET_None
-#exec TEXTURE IMPORT NAME=Cover FILE="Textures/Cover.png" MIPS=OFF
-#exec TEXTURE IMPORT NAME=Crag FILE="Textures/Crag.png" MIPS=ON LODSET=LODSET_None
+#exec TEXTURE IMPORT NAME=Grit FILE="../UnrealEnhanced/Textures/Grit.png" MIPS=ON LODSET=LODSET_None
+#exec TEXTURE IMPORT NAME=Cover FILE="../UnrealEnhanced/Textures/Cover.png" MIPS=OFF
+#exec TEXTURE IMPORT NAME=Crag FILE="../UnrealEnhanced/Textures/Crag.png" MIPS=ON LODSET=LODSET_None
 var Enhanced Mod;
 var int Which; // of Enhanced.A
 var int Thing; // that it is part of, counted from 1

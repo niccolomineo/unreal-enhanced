@@ -10,7 +10,7 @@ ink = lambda seen: np.clip(seen, 0, 1)**1.7  # that engine shows it ^ (1 / 1.7)
 SUN = np.array([.5, .265, .12])
 def save(name, a, extra=''):
     Image.fromarray((np.clip(a, 0, 1)*255 + .5).astype('uint8')).save(src+'Textures/%s.png' % name)
-    execs.append('#exec TEXTURE IMPORT NAME=%s FILE="Textures/%s.png" MIPS=ON LODSET=LODSET_None%s' % (name, name, extra))
+    execs.append('#exec TEXTURE IMPORT NAME=%s FILE="../EnhancedLake/Textures/%s.png" MIPS=ON LODSET=LODSET_None%s' % (name, name, extra))
 def model(name, points, normals, uv, faces, texture, flags, lod=None):  # y and z change places in these files, textures stand on their head, faces turn the other way
     with open(src+'Models/%s.obj' % name, 'w') as f:
         for p in points: f.write('v %.3f %.3f %.3f\n' % (p[0], p[2], p[1]))
@@ -18,7 +18,7 @@ def model(name, points, normals, uv, faces, texture, flags, lod=None):  # y and 
         for n in normals: f.write('vn %.4f %.4f %.4f\n' % (n[0], n[2], n[1]))
         f.write('g Group0\nusemtl 0\n')
         for a, b, c in faces: f.write('f %d/%d/%d %d/%d/%d %d/%d/%d\n' % (c+1, c+1, c+1, b+1, b+1, b+1, a+1, a+1, a+1))
-    execs.append('#exec MESH MODELIMPORT STATICMESH MODELFILE="Models/%s.obj" NAME=%s' % (name, name))
+    execs.append('#exec MESH MODELIMPORT STATICMESH MODELFILE="../EnhancedLake/Models/%s.obj" NAME=%s' % (name, name))
     execs.append('#exec MESHMAP SETTEXTURE MESHMAP=%s NUM=0 TEXTURE=%s' % (name, texture))
     execs.append('#exec STATICMESH GROUP NAME=%s INDEX=0 FLAGS="%s" TEX=0 SMOOTH=0' % (name, flags))
 def lattice(rows, columns, at=0): # faces of a grid of points, row after row

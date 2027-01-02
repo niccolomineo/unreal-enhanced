@@ -1,7 +1,8 @@
 # the game, OldUnreal's engine and compiler, and what is made from them
 /Unreal.app/
 /home/
-/lin/
+/uc/
+/built
 /sdk/
 /metal/
 /out/
