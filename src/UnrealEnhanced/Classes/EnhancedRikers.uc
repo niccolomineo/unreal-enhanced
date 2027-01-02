@@ -168,6 +168,7 @@ function vector LightAt(Actor A)
 }
 defaultproperties
 {
+	Film=Texture'FilmVortex'
 	Leak(0)=(P=(X=-1104,Y=580,Z=192),Way=(Z=-1))
 	Leak(1)=(P=(X=-1104,Y=340,Z=192),Way=(Z=-1))
 	Leak(2)=(P=(X=-704,Y=-864,Z=-16),Way=(Z=-1))

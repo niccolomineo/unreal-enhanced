@@ -11,3 +11,7 @@ function Begin()
 }
 function Stir(float Delta) { Water.Flow(Me, Delta); }
 function Sighted() { Water.Sight(self); }
+defaultproperties
+{
+	Film=Texture'FilmNyLeve'
+}

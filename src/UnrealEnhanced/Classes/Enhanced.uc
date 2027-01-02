@@ -56,6 +56,7 @@ var array<Mover> Ride; var array<int> Rides; var int Riders; // doors and lifts,
 var EnhancedSound Ears;
 var int Green[1200], Greens; // of Piece: leaves and grass
 var transient EnhancedPeek Peek; // what shows what is behind such a hole
+var Texture Film; var transient EnhancedFilm Lens; // what is laid over the finished picture
 var EnhancedPane Pane[32]; // two for each such hole
 
 function PostBeginPlay()
@@ -130,6 +131,7 @@ function Tick(float Delta)
 	local int I;
 	if (!bOn) { Dress(); Here = -1; }
 	if (Me == None || Me.bDeleteMe) { foreach AllActors(class'PlayerPawn', Me) break; if (Me == None) return; }
+	if (Lens == None && Me.myHUD != None) { Lens = EnhancedFilm(Me.myHUD.AddOverlay(class'EnhancedFilm', true)); Lens.Mod = self; }
 	Follow();
 	Look();
 	Wait -= Delta;

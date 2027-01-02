@@ -3,7 +3,7 @@ class TestViews extends Mutator;
 var string Views, Without, Next, After; // After: what to look at once the saved game is loaded
 var transient bool Same; var bool Saved; // ?Next=Save: saves the game, loads it, writes down the textures
 var int Count, Waited; var bool bTwice;
-var float Since, Secs;
+var float Since, Secs, Turn; // ?Turn=n: turns by so many degrees a second
 var PlayerPawn P;
 var rotator Aim;
 function PostBeginPlay()
@@ -15,6 +15,7 @@ function PostBeginPlay()
 	Next = Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Next");
 	After = Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "After");
 	Secs = float(Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Secs"));
+	Turn = float(Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Turn"));
 	if (Next == "State") SetTimer(1.0, false);
 	Log("TRIAL views " $ Views $ " without " $ Without);
 }
@@ -48,6 +49,7 @@ function Tick(float Delta)
 		P.SetLocation(L - P.EyeHeight * vect(0,0,1)); Aim = R; P.Velocity = vect(0,0,0);
 		Count++;
 	}
+	Aim.Yaw += Turn * 182 * Delta;
 	P.SetRotation(Aim); P.ViewRotation = Aim;
 	Waited++;
 	if (Waited == 1) Since = Level.TimeSeconds;
