@@ -80,7 +80,7 @@ tools/package.sh
 
 `tools/lucc.sh` shows where it expects the Linux copy of the game (`lin/`) and the name of the container image.
 
-Most of the code was written with Claude, an AI model. The Surreal Engine developers [ask not to receive such code](https://github.com/dpjudas/SurrealEngine/blob/master/NO-AI%20Code%20Rule.md), so please don't send them the patch.
+Most of the code was written with Claude, an AI model.
 
 ## Licence and credits
 
