@@ -11,7 +11,7 @@ function PostBeginPlay()
 	Super.PostBeginPlay();
 	Views = Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Views");
 	Without = Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Without");
-	// ?Next=Map: when done goes there, and writes down what every texture of the game looks like to the engine
+	// ?Next=+Map: goes there as through a door of the level. ?Next=Map: when done goes there, and writes down what every texture of the game looks like to the engine
 	Next = Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Next");
 	After = Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "After");
 	Secs = float(Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Secs"));
@@ -42,7 +42,7 @@ function Tick(float Delta)
 	if (Count == 0 && Without != "") foreach AllActors(class'Actor', A) if (A.Mesh != None && Left(A.Mesh.Name, Len(Without)) ~= Without) A.bHidden = true;
 	if (Waited == 0)
 	{
-		if (Views == "") { Log("TRIAL done"); if (Next == "Save") { Saved = true; Same = true; P.ConsoleCommand("SaveGame 9"); P.ClientTravel("?load=9", TRAVEL_Absolute, false); return; } if (Next == "" || Next == "State") P.ConsoleCommand("exit"); else { if (Left(Next, 1) == "-") Next = Mid(Next, 1) $ "?Mutator="; else Next = Next $ "?Mutator=UnrealEnhanced.Enhanced,"; Level.ServerTravel(Next $ "EnhancedTests.TestViews?Next=State?Views=0,0,0,0,0_0,0,0,0,0", false); Waited = 1; } return; }
+		if (Views == "") { Log("TRIAL done"); if (Next == "Save") { Saved = true; Same = true; P.ConsoleCommand("SaveGame 9"); P.ClientTravel("?load=9", TRAVEL_Absolute, false); return; } if (Left(Next, 1) == "+") { Views = "0,0,0,0,0_0,0,0,0,0"; P.ClientTravel(Mid(Next, 1), TRAVEL_Relative, true); Next = ""; Waited = 1; return; } if (Next == "" || Next == "State") P.ConsoleCommand("exit"); else { if (Left(Next, 1) == "-") Next = Mid(Next, 1) $ "?Mutator="; else Next = Next $ "?Mutator=UnrealEnhanced.Enhanced,"; Level.ServerTravel(Next $ "EnhancedTests.TestViews?Next=State?Views=0,0,0,0,0_0,0,0,0,0", false); Waited = 1; } return; }
 		I = InStr(Views, "_"); if (I < 0) { V = Views; Views = ""; } else { V = Left(Views, I); Views = Mid(Views, I + 1); }
 		L.X = Cut(V, ","); L.Y = Cut(V, ","); L.Z = Cut(V, ","); R.Pitch = int(Cut(V, ",")); R.Yaw = int(Cut(V, ","));
 		P.SetLocation(L - P.EyeHeight * vect(0,0,1)); Aim = R; P.Velocity = vect(0,0,0);

@@ -8,6 +8,26 @@ The rules, the maps, the music and the enemies stay those of 1998. What changes 
 
 This is an unofficial fan project, not affiliated with or endorsed by Epic Games or OldUnreal.
 
+## Install
+
+1. **Install Unreal** from OldUnreal. Their [installers](https://github.com/OldUnreal/FullGameInstallers/releases) for Windows, macOS and Linux download the original game and bring it to version 227. On a Mac you also need the [game app](https://github.com/OldUnreal/Unreal-testing/releases) itself. Start the game once to see that it runs.
+2. **Download the mod**, `UnrealEnhanced.zip`, and unpack it. *It will be on this repository's releases page; it isn't there yet.*
+3. **Copy the four files** in its `System` folder into the game's own `System` folder:
+
+   | System | Where it is |
+   | --- | --- |
+   | Windows | `System`, in the folder where you installed Unreal |
+   | macOS | `~/Library/Application Support/Unreal/System` (in Finder: Go › Go to Folder…) |
+   | Linux | `~/.local/share/OldUnreal/UnrealGold/System`, unless you chose another folder |
+
+4. **Play**: in the game's menu choose *Game › New*, then one of these under *Campaign*:
+   - **Unreal Enhanced**: the whole game from the beginning. The mod comes along from level to level.
+   - **Unreal Enhanced: NyLeve's Falls**: straight to the enhanced level.
+
+To remove the mod, delete the same four files: `EnhancedArt.u`, `EnhancedLake.u`, `UnrealEnhanced.u` and `UnrealEnhanced.int`. Games saved with the mod need it to load.
+
+So far it has only been tried on a Mac with Apple silicon, with version 227k.
+
 ## What changes in NyLeve's Falls
 
 - **Rock and ground**: the cliffs, slopes and caves have real relief instead of large flat faces.
@@ -53,6 +73,9 @@ ENGINE=$PWD/engine GAME=/path/to/Unreal tools/all.sh
 
 # what the lakes mirror: taken from the game itself, so once the mod runs
 tools/env.sh && tools/lake.sh
+
+# the zip for players: dist/UnrealEnhanced.zip
+tools/package.sh
 ```
 
 `tools/lucc.sh` shows where it expects the Linux copy of the game (`lin/`) and the name of the container image.
