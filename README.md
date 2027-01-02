@@ -36,7 +36,7 @@ So far it has only been tried on a Mac with Apple silicon, with version 227k.
 - **Plants**: grass, ferns, bushes, creepers and trees around the upper village.
 - **Light**: every model carries its own light and shade. Shots, explosions and lamps that move light up what is near them.
 - **Shadows**: characters throw a shadow on the ground, and shadows move with the light that throws them.
-- **Things that break**: fences, barrels, carts and furniture fall to pieces under fire, and two house walls can be knocked through.
+- **Things that break**: fences, barrels, carts and furniture fall to pieces under fire, and five walls of the two big houses can be knocked through. You, your shots and the creatures can all pass through the hole.
 - **Solid things**: trees, posts and huts stop you.
 
 ## How it works
@@ -48,7 +48,6 @@ The new models and their light are worked out from the original map by a separat
 ## Ideas for the future
 
 1. **The other levels.** Each needs its own art direction.
-2. **More walls that break**, always in chosen spots, because doors, secrets and enemy paths depend on them.
 
 ## For developers
 

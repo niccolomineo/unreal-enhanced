@@ -16,7 +16,7 @@ var transient float Again;
 var Mover Ride[32]; var int Rides[32], Riders; // doors and lifts, and the models that go with them
 var EnhancedWater Water;
 var transient EnhancedPeek Peek; // what shows what is behind such a hole
-var vector From, To; var float Through; // one who walks through a wall that gave way
+var EnhancedPane Pane[32]; // two for each such hole
 
 function PostBeginPlay()
 {
@@ -108,7 +108,7 @@ function Look()
 	local vector E; local int N, I, K, M, Sets, Bits; local string S[5]; local bool bHide, bKnown;
 	if (Me.ViewTarget != None) E = Me.ViewTarget.Location; else E = Me.Location + vect(0,0,1) * Me.EyeHeight;
 	N = SetAt(E); bKnown = N > 0 && !bAll;
-	if (N == Here) return;
+	if (N == Here || N == 0 && Here > 0 && !bAll) return; // not known: as it was a moment ago
 	Here = N;
 	S[0] = Seen[N]; Sets = 1;
 	for (I = 0; I < ArrayCount(H) && Sets < 5; I++) // through a hole in a wall one sees what is seen from both its sides
@@ -299,7 +299,7 @@ function Harm(int I, float Damage, vector At, vector Momentum, name Kind, Pawn B
 }
 function Smash(int I, vector At, vector Push, Pawn By)
 {
-	local int K, N; local EnhancedPart P; local Mesh Shape; local vector Out; local Fragment F; local class<Fragment> Chip; local vector D; local float Y, R;
+	local int K, N; local EnhancedPart P; local Mesh Shape; local vector Out; local Fragment F; local class<Fragment> Chip; local vector D; local float Y, R; local EnhancedBlock X;
 	Broken[I] = 1; Here = -1;
 	for (K = 0; K < ArrayCount(A); K++)
 		if (A[K].T == I + 1) { Away[K] = 1; Piece[K].bHidden = true; Piece[K].SetCollision(false, false, false); }
@@ -307,6 +307,11 @@ function Smash(int I, vector At, vector Push, Pawn By)
 		for (K = 0; K < ArrayCount(A); K++)
 			if (A[K].N == ("Wall" $ T[I].Hole)) { Away[K] = 1; Piece[K].bHidden = true; }
 			else if (A[K].N == ("Gap" $ T[I].Hole)) { Away[K] = 0; Piece[K].bHidden = false; }
+	for (K = 0; K < ArrayCount(A); K++) // what stands around is solid for them as long as they fly
+		if (A[K].T > 0 && Away[K] == 0 && VSize(Piece[K].Location - T[I].P) < 320)
+		{
+			Shape = Piece[K].Mesh; X = Spawn(class'EnhancedBlock',,, Piece[K].Location, Piece[K].Rotation); X.Mesh = Shape; X.SetCollision(false, false, false); X.SetCollision(true, true, false);
+		}
 	for (K = T[I].First; K < T[I].First + T[I].Count; K++)
 	{
 		P = Spawn(class'EnhancedPart',,, Q[K].P, Q[K].R);
@@ -335,32 +340,80 @@ function Smash(int I, vector At, vector Push, Pawn By)
 	if (T[I].Of == 3) for (K = 0; K < 8; K++) Spawn(class'SpriteSmokePuff',,, At + VRand() * 50).DrawScale = 2.5 + 2 * FRand();
 	Log("ENHANCED broke " $ I $ " into " $ N $ " parts");
 }
-// A wall of the map stays in the way also when there is a hole in it: who walks into that is taken to the other side
+// A wall of the map stays in the way also when there is a hole in it. Who walks into that is taken to the other side, and so is what flies into it
+function Open(int I)
+{
+	local EnhancedGate G[2]; local vector P, At, N; local int K, Ways; local EnhancedMesh M;
+	foreach AllActors(class'EnhancedMesh', M) if (M.DrawType == DT_None && M.Thing == H[I].T) M.SetCollision(false, false, false); // what felt the blows
+	for (K = 0; K < 2; K++)
+	{
+		P = H[I].P + H[I].Out * (-1 + K * (H[I].Deep + 2)) + vect(0,0,0.5) * H[I].Tall;
+		Pane[I * 2 + K] = Spawn(class'EnhancedPane',,, P, rotator(H[I].Out));
+		Pane[I * 2 + K].Mod = self; Pane[I * 2 + K].Hole = I;
+		Pane[I * 2 + K].DrawScale3D.X = 0.02; Pane[I * 2 + K].DrawScale3D.Y = H[I].Half * 0.02; Pane[I * 2 + K].DrawScale3D.Z = H[I].Tall * 0.01; Pane[I * 2 + K].SetCollision(true, false, false);
+		P = H[I].P + H[I].Out * (-60 + K * (H[I].Deep + 120)) + vect(0,0,46);
+		if (Trace(At, N, P - vect(0,0,300), P, false) != None) P = At + vect(0,0,42);
+		G[K] = Spawn(class'EnhancedGate',,, P);
+		if (G[K] != None) Ways += G[K].Settle();
+	}
+	if (G[0] != None && G[1] != None) G[0].Join(G[1]);
+	Log("ENHANCED opened wall " $ I $ ", " $ Ways $ " ways to it");
+}
+function bool Inside(int I, vector P) // is that point within the edge of the hole, seen along the way out?
+{
+	local vector Along;
+	P -= H[I].P; Along.X = H[I].Out.Y; Along.Y = -H[I].Out.X;
+	return Abs(P Dot Along) < H[I].Half && P.Z > 0 && P.Z < H[I].Tall;
+}
+// Where something that flies from P with the speed V leaves the wall on the other side; Wait: how long until it gets to it
+function bool Beyond(int I, vector P, vector V, out vector Exit, out float Wait)
+{
+	local float Y, S;
+	S = V Dot H[I].Out; Y = (P - H[I].P) Dot H[I].Out;
+	if (Abs(S) < 0.02 * VSize(V)) return false;
+	if (S > 0) { Wait = -Y / S; Exit = P + V * ((H[I].Deep - Y) / S); } else { Wait = (H[I].Deep - Y) / S; Exit = P + V * (-Y / S); }
+	return Inside(I, P + V * Wait) && Inside(I, Exit);
+}
 function Pass(float Delta)
 {
-	local int I; local vector D, Along; local float X, Y, Z, R;
-	if (Through > 0)
-	{
-		Through = FMax(Through - Delta * 4, 0);
-		Me.SetLocation(To + (From - To) * Through);
-		if (Through == 0) { Me.bCollideWorld = true; Me.SetPhysics(PHYS_Falling); }
-		return;
-	}
+	local int I; local vector Mid, E; local Pawn P; local Projectile S; local float T;
 	for (I = 0; I < ArrayCount(H); I++)
 	{
 		if (Broken[H[I].T - 1] == 0) continue;
+		if (Pane[I * 2] == None) Open(I);
 		if (Peek == None && Me.myHUD != None) { Peek = EnhancedPeek(Me.myHUD.AddOverlay(class'EnhancedPeek', true)); Peek.Mod = self; }
-		D = Me.Location - H[I].P; R = Me.CollisionRadius + 8;
-		Along.X = H[I].Out.Y; Along.Y = -H[I].Out.X;
-		X = D Dot Along; Y = D Dot H[I].Out; Z = D.Z - Me.CollisionHeight;
-		if (Abs(X) > H[I].Half - 6 || Z < -30 || Z > H[I].Tall - 30) continue;
-		if (Y < 0 && Y > -R && Me.Acceleration Dot H[I].Out > 0) Y = H[I].Deep + R + 2 - Y;
-		else if (Y > H[I].Deep && Y < H[I].Deep + R && Me.Acceleration Dot H[I].Out < 0) Y = -R - 2 - Y;
-		else continue;
-		From = Me.Location; To = From + H[I].Out * Y + vect(0,0,4); Through = 1;
-		Me.bCollideWorld = false; Me.SetPhysics(PHYS_None);
-		return;
+		Mid = H[I].P + H[I].Out * (H[I].Deep * 0.5) + vect(0,0,0.5) * H[I].Tall;
+		foreach RadiusActors(class'Pawn', P, 160, Mid) if (P.bCollideWorld && P.Health > 0) Step(I, P);
+		foreach RadiusActors(class'Projectile', S, 500, Mid)
+		{
+			if (!Beyond(I, S.Location, S.Velocity, E, T)) continue;
+			if (T > -0.01 && T < Delta * 2.5 + 30 / (VSize(S.Velocity) + 1)) S.SetLocation(E + Normal(S.Velocity) * 3);
+		}
 	}
+}
+function Step(int I, Pawn P)
+{
+	local vector D, Along; local float X, Y, Z, R;
+	D = P.Location - H[I].P; R = P.CollisionRadius * (Abs(H[I].Out.X) + Abs(H[I].Out.Y)) + 8; // for the map everybody is a box along its axes
+	Along.X = H[I].Out.Y; Along.Y = -H[I].Out.X;
+	X = D Dot Along; Y = D Dot H[I].Out; Z = D.Z - P.CollisionHeight;
+	if (Abs(X) > H[I].Half - 6 || Z < -30 || Z > H[I].Tall - 30 || P.CollisionRadius > H[I].Half || P.CollisionHeight * 2 > H[I].Tall + 8) return;
+	if (Y < 0 && Y > -R && P.Acceleration Dot H[I].Out > 0) Y = H[I].Deep + R + 2 - Y;
+	else if (Y > H[I].Deep && Y < H[I].Deep + R && P.Acceleration Dot H[I].Out < 0) Y = -R - 2 - Y;
+	else return;
+	Spawn(class'EnhancedStep').Take(P, P.Location + H[I].Out * Y + vect(0,0,4));
+}
+function Onwards(int I, int Damage, Pawn By, vector At, vector Momentum, name Kind)
+{
+	local vector Way, E, N; local float T; local Actor O;
+	Way = Normal(Momentum);
+	if (!Beyond(I, At, Way, E, T)) { if (Abs(T) < 4) { Spawn(class'WallHitEffect',,, At - Way * 9, rotator(-Way)); return; } E = At; }
+	Pane[I * 2].SetCollision(false, false, false); Pane[I * 2 + 1].SetCollision(false, false, false);
+	O = By.TraceShot(At, N, E + Way * 8000, E + Way * 2);
+	Pane[I * 2].SetCollision(true, false, false); Pane[I * 2 + 1].SetCollision(true, false, false);
+	if (O == None) return;
+	if (O == Level || O.bWorldGeometry || Mover(O) != None) Spawn(class'WallHitEffect',,, At + N * 9, rotator(N));
+	O.TakeDamage(Damage, By, At, Momentum, Kind);
 }
 
 // ---- the old surfaces

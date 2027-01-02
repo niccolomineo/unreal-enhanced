@@ -3631,10 +3631,10 @@ index 00000000..f5fff46b
 +}
 diff --git a/SurrealEngine/Render/ModExport.cpp b/SurrealEngine/Render/ModExport.cpp
 new file mode 100644
-index 00000000..1e755003
+index 00000000..0a96842b
 --- /dev/null
 +++ b/SurrealEngine/Render/ModExport.cpp
-@@ -0,0 +1,1292 @@
+@@ -0,0 +1,1354 @@
 +#include "Precomp.h"
 +#include "ModExport.h"
 +#include "NaturalRock.h"
@@ -4114,6 +4114,40 @@ index 00000000..1e755003
 +		say("lakes");
 +	}
 +	if (Arg("--what") == "water") exit(0);
++	if (Arg("--what") == "walls") // where a wall could give way: thin and flat, with floor and room on both sides
++	{
++		std::vector<vec3> seen;
++		for (UActor* actor : engine->Level->Actors)
++		{
++			if (!actor || !actor->IsA("NavigationPoint")) continue;
++			const vec3 from = actor->Location();
++			for (int i = 0; i < 48; i++)
++			{
++				const float a = i * 0.1309f; TerrainRefine::Hit hit, in, low, high, floor;
++				const vec3 way(std::cos(a), std::sin(a), 0.0f), up(0.0f, 0.0f, 1.0f);
++				if (!terrain.Trace(from, way, 700.0f, hit)) continue;
++				vec3 n(hit.Node->PlaneX, hit.Node->PlaneY, 0.0f); if (length(n) < 0.99f) continue;
++				n = normalize(n); if (dot(n, way) > 0.0f) n = n * -1.0f;
++				vec3 at = from + way * hit.Distance + n * 30.0f;
++				if (!terrain.Trace(at, up * -1.0f, 130.0f, floor)) continue;
++				at.z += 1.0f - floor.Distance; const vec3 out = n * -1.0f, along(out.y, -out.x, 0.0f); float deep = 0.0f; bool good = true; const BspNode* other = nullptr;
++				for (float x : { -58.0f, 0.0f, 58.0f }) for (float z : { 8.0f, 60.0f, 112.0f })
++				{
++					const vec3 p = at + along * x + up * z;
++					if (!good || !terrain.Trace(p, out, 60.0f, in) || !terrain.Trace(p + out * 260.0f, out * -1.0f, 259.0f, low)) { good = false; continue; }
++					const float thick = 260.0f - low.Distance - in.Distance; deep = std::max(deep, thick); if (thick < 5.0f || thick > 105.0f || std::abs(in.Distance - 30.0f) > 6.0f) good = false; other = low.Node;
++				}
++				if (!good) continue;
++				const vec3 there = at + out * (30.0f + deep + 30.0f) + up * 50.0f;
++				if (!terrain.Trace(there, up * -1.0f, 140.0f, floor) || std::abs(floor.Distance - 49.0f) > 45.0f) continue;
++				if (std::any_of(seen.begin(), seen.end(), [&](const vec3& o) -> bool { return length(o - at) < 90.0f; })) continue;
++				seen.push_back(at);
++				auto skin = [&](const BspNode* node) { UTexture* t = terrain.Model->Surfaces[node->Surf].Material; return t ? t->Name.ToString() : std::string("?"); };
++				printf("WALL %.0f %.0f %.0f out %.3f %.3f deep %.0f step %.0f %s%s %s%s\n", at.x, at.y, at.z, out.x, out.y, deep, 49.0f - floor.Distance, skin(hit.Node).c_str(), terrain.Patches.count(hit.Node) && terrain.Patches.at(hit.Node)->Rock ? "(rock)" : "", skin(other).c_str(), terrain.Patches.count(other) && terrain.Patches.at(other)->Rock ? "(rock)" : "");
++			}
++		}
++		exit(0);
++	}
 +
 +	std::vector<Piece> pieces;
 +	auto light = [&](const Piece& piece, bool breached = false)
@@ -4487,12 +4521,15 @@ index 00000000..1e755003
 +			char name[32];
 +			snprintf(name, sizeof(name), "House%03d", h);
 +			piece.Name = houses[h].Name.empty() ? name : houses[h].Name;
-+			struct Part { const Flat* From; int First; std::vector<uint32_t> Indices; std::vector<vec4> Own; };
++			struct Part { const Flat* From; int First; int Lod; std::vector<uint32_t> Indices; std::vector<vec4> Own; };
 +			std::vector<Part> parts;
++			const bool plainer = houses[h].Near && houses[h].Name.empty(); // from afar the flat faces of the map are enough
++			if (plainer) piece.Until[0] = 1800.0f;
++			for (int lod = 0; lod < (plainer ? 2 : 1); lod++)
 +			for (const Flat& f : houses[h].Flats)
 +			{
-+				Part part{ &f, (int)piece.Points.size() };
-+				if (f.Patch)
++				Part part{ &f, (int)piece.Points.size(), lod };
++				if (f.Patch && lod == 0)
 +				{
 +					for (size_t i = 0; i < f.Patch->Curved.size(); i++) piece.Add(f.Patch->Curved[i], f.Patch->Normals[i].xyz());
 +					part.Indices = houses[h].Cut ? f.Patch->Cut : f.Patch->Indices;
@@ -4507,9 +4544,9 @@ index 00000000..1e755003
 +			}
 +			center(piece);
 +			Light shade = light(piece, houses[h].Cut);
-+			const float spacing = houses[h].Near ? 11.0f : 48.0f;
 +			for (const Part& part : parts)
 +			{
++				const float spacing = houses[h].Near && part.Lod == 0 ? 11.0f : 48.0f;
 +				const BspSurface& surface = model->Surfaces[part.From->Node->Surf];
 +				const uint32_t flags = surface.PolyFlags | surface.Material->PolyFlags();
 +				const bool hull = nameOf(surface.Material) == "PlayrShp.Htest10";
@@ -4558,7 +4595,7 @@ index 00000000..1e755003
 +						face.C[k] = { part.First + (int)c[k], part.First + (int)c[k], vec2((dot(U, d) + surface.PanU) * mu, (dot(V, d) + surface.PanV) * mv), (int)piece.Blocks.size(), corners[k] };
 +					}
 +					piece.Blocks.push_back(std::move(block));
-+					piece.Lods[0].push_back(face);
++					piece.Lods[part.Lod].push_back(face);
 +				}
 +			}
 +		});
@@ -4664,6 +4701,30 @@ index 00000000..1e755003
 +			for (const Bunch& b : bunches) kept += b.Count / 3;
 +			say(std::to_string(terrain.Plants.Clumps.size()) + " clumps, " + std::to_string(triangles / 1000) + "k triangles; of these, with what things break into, " + std::to_string(kept / 1000) + "k");
 +		}
++		// The points of each small cube become one, and what has no size any more goes. Faces keep the light and the texture they had
++		auto fewer = [](Piece& piece, int lod, float size)
++		{
++			std::vector<Piece::Face>& faces = piece.Lods[lod];
++			if (faces.empty()) faces = piece.Lods[lod - 1];
++			if (faces.size() < 300) return;
++			struct Cube { vec3 Sum = vec3(0.0f); int Count = 0, Best = -1; float Off = 1e30f; };
++			std::map<std::array<int, 3>, Cube> cubes;
++			auto key = [&](int p) { const vec3 q = piece.Points[p] * (1.0f / size); return std::array<int, 3>{ (int)std::floor(q.x), (int)std::floor(q.y), (int)std::floor(q.z) }; };
++			std::set<int> used;
++			for (const Piece::Face& f : faces) for (const Piece::Corner& c : f.C) used.insert(c.Point);
++			for (int p : used) { Cube& c = cubes[key(p)]; c.Sum += piece.Points[p]; c.Count++; }
++			for (int p : used) { Cube& c = cubes[key(p)]; const float off = length(piece.Points[p] - c.Sum * (1.0f / c.Count)); if (off < c.Off) { c.Off = off; c.Best = p; } }
++			std::set<std::array<int, 3>> made;
++			std::vector<Piece::Face> kept;
++			for (Piece::Face f : faces)
++			{
++				std::array<int, 3> v;
++				for (int k = 0; k < 3; k++) v[k] = f.C[k].Point = cubes[key(f.C[k].Point)].Best;
++				std::sort(v.begin(), v.end());
++				if (v[0] != v[1] && v[1] != v[2] && made.insert(v).second) kept.push_back(f);
++			}
++			if (!kept.empty()) faces.swap(kept);
++		};
 +		const size_t first = pieces.size();
 +		pieces.resize(first + bunches.size() * 2);
 +		ParallelFor((int)bunches.size() * 2, [&](int b) // what has no texture of the game goes apart: its light can be its texture, and it is drawn once instead of twice
@@ -4739,6 +4800,7 @@ index 00000000..1e755003
 +					piece.Lods[l].push_back(larger);
 +				}
 +			}
++			if (!bunch.Part) for (int l = 1; l < 3; l++) fewer(piece, l, l == 1 ? 2.5f : 7.0f);
 +			piece.Until[0] = 900.0f;
 +			piece.Until[1] = 2200.0f;
 +		});
@@ -5017,10 +5079,10 @@ index 00000000..a33375c4
 +};
 diff --git a/SurrealEngine/Render/NaturalBreach.cpp b/SurrealEngine/Render/NaturalBreach.cpp
 new file mode 100644
-index 00000000..761ab528
+index 00000000..3c1e1deb
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalBreach.cpp
-@@ -0,0 +1,319 @@
+@@ -0,0 +1,322 @@
 +#include "Precomp.h"
 +#include "NaturalCraft.h"
 +#include "Engine.h"
@@ -5035,6 +5097,9 @@ index 00000000..761ab528
 +{
 +	{ vec3(2750.0f, -12270.0f, -5742.0f), vec3(1.0f, 0.0f, 0.0f) },      // the lower house, between the hearth and the bed
 +	{ vec3(6818.0f, -8471.0f, -1230.0f), vec3(0.883f, -0.469f, 0.0f) },  // the upper one, the blind side
++	{ vec3(2686.0f, -12718.0f, -5742.0f), vec3(0.0f, -1.0f, 0.0f) },     // the lower house, the back, at the end of the table
++	{ vec3(2585.0f, -12138.0f, -5742.0f), vec3(0.0f, 1.0f, 0.0f) },      // and the side towards the lake, by the chest
++	{ vec3(6636.0f, -8620.0f, -1230.0f), vec3(-0.471f, -0.882f, 0.0f) }, // the upper one, the back, at the foot of the bed
 +};
 +
 +vec3 NaturalPlants::Hole::In(const vec3& p) const

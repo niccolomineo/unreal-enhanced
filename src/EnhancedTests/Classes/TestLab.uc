@@ -54,7 +54,7 @@ function Tick(float Delta)
 	if (L != None && Kind < 7) foreach AllActors(class'GlowMesh', G) G.bHidden = VSize(G.Location - L.Location) > L.LightRadius * 25 + 350; // ponytail: by the distance of their middles
 	Ticks++;
 	if (Guest != None && Ticks % 150 == 0) { Log("TRIAL shadow " $ Guest.Shadow $ " at " $ Guest.Shadow.Location $ " attached " $ Projector(Guest.Shadow).bHasAttached $ " scale " $ Projector(Guest.Shadow).ProjectorScale $ " who at " $ Guest.Location $ " seen " $ Level.TimeSeconds - Guest.LastRenderedTime $ " on " $ Projector(Guest.Shadow).DecalActors[0]); }
-	if (Get("Walk") > 0 && V.Count == 4 && Ticks % 10 == 0) Log("TRIAL walks at " $ V.P.Location $ " through " $ E.Through $ " zone " $ V.P.Region.ZoneNumber);
+	if (Get("Walk") > 0 && V.Count == 4 && Ticks % 10 == 0) Log("TRIAL walks at " $ V.P.Location $ " zone " $ V.P.Region.ZoneNumber);
 	if (V.Count != Last)
 	{
 		Last = V.Count;
@@ -65,6 +65,7 @@ function Tick(float Delta)
 			V.P.bCollideWorld = true; V.P.SetLocation(E.H[I].P + E.H[I].Out * (E.H[I].Deep + 21) + vect(0,0,46));
 			V.P.Acceleration = E.H[I].Out * -100; Log("TRIAL walks from " $ V.P.Location); E.Pass(0.01);
 		}
+		if (Get("Open") == 1 && Last == 2) for (I = 0; I < ArrayCount(E.H); I++) E.Harm(E.H[I].T - 1, 1000, E.H[I].P + vect(0,0,45), E.H[I].Out * 1000, 'Exploded', V.P); // all the walls that can break
 		if (Get("Hit") > 0 && Last == 2)
 		{
 			P = V.P.Location + V.P.EyeHeight * vect(0,0,1);
