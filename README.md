@@ -12,19 +12,12 @@ This is an unofficial fan project, not affiliated with or endorsed by Epic Games
 
 Version 227k on a Mac, without the mod on the left and with it on the right.
 
-### Vortex Rikers
-
 | Before | After |
 | --- | --- |
 | ![The sick bay, before](docs/before-after/sick-bay-before.jpg) | ![The sick bay, after](docs/before-after/sick-bay-after.jpg) |
 | ![The control room, before](docs/before-after/control-room-before.jpg) | ![The control room, after](docs/before-after/control-room-after.jpg) |
 | ![The cells, before](docs/before-after/cells-before.jpg) | ![The cells, after](docs/before-after/cells-after.jpg) |
 | ![A polished floor, before](docs/before-after/polished-floor-before.jpg) | ![A polished floor, after](docs/before-after/polished-floor-after.jpg) |
-
-### NyLeve's Falls
-
-| Before | After |
-| --- | --- |
 | ![The upper village, before](docs/before-after/upper-village-before.jpg) | ![The upper village, after](docs/before-after/upper-village-after.jpg) |
 | ![The lower village, before](docs/before-after/lower-village-before.jpg) | ![The lower village, after](docs/before-after/lower-village-after.jpg) |
 | ![The crashed ship, before](docs/before-after/ship-before.jpg) | ![The crashed ship, after](docs/before-after/ship-after.jpg) |
@@ -55,38 +48,21 @@ It has only been tested on a Mac with Apple silicon, with version 227k.
 
 ## What Changes
 
-### In both levels
+On the levels that are done:
 
+- Walls, cliffs, caves, buildings, machines and furniture are detailed models instead of large flat faces, in proportion to the player.
+- The light is worked out again from the original lamps, with soft shadows and light that bounces off the walls.
 - Creatures, characters and bodies have rounder models and skins with four times the resolution. They move as in the original.
-- Characters cast shadows that follow the light.
-- Shots, explosions and moving lamps light up the models near them.
-- Press G to pick up small things and bodies, and G again to put them down. Press fire while you hold a small thing to throw it. What you carry takes on the light of the place where you put it down, and its shadow goes with it.
+- Characters cast shadows that follow the light. Shots, explosions and moving lamps light up the models near them.
+- Lakes ripple, reflect what is around them and foam along the banks. Waterfalls have spray and mist. Under water the view is murky, with shafts of light. Polished floors reflect the room.
+- Outdoors, grass, ferns, bushes, creepers and trees sway in the wind, and shots scare the animals.
+- Broken lamps give off sparks, leaking pipes give off steam, fires smoke, and things throw up dust when they break or land hard. Coloured haze hangs around some lamps.
+- Fences, barrels, carts and furniture break when you shoot them, and gas canisters burst. Explosions open some of the walls, and you, your shots and the creatures can go through the holes. Large monsters break the fences they walk into.
+- Press G to pick up small things and bodies, and G again to put them down. Press fire while you hold a small thing to throw it.
 - Sounds echo according to the place: a corridor, a house, a mine tunnel, the open valley. Steps sound like the ground you walk on.
-
-### Vortex Rikers
-
-- Panels, ribs, bolts and grilles are modelled, and wall textures have four times the resolution.
-- The light is worked out again from the original lamps, with soft shadows and light that bounces off the walls. Lamps that flicker, pulse or get switched change the light on the walls around them.
-- Coloured haze hangs around the lamps that had fog in the original.
-- Broken lamps and torn cables give off sparks, and steam shoots out of leaking pipes.
-- There are 69 things to pick up, among them gas canisters, fire extinguishers, cases, trays and power cells. Canisters and extinguishers burst when you shoot them: the steam pushes them across the floor.
-- Cables run along the ceilings, and scrap lies where the ship was hit.
-
-### NyLeve's Falls
-
-- Cliffs, slopes and caves are modelled rock instead of large flat faces.
-- The Nali villages, the houses, the mine and the crashed ship are rebuilt in detail, in proportion to the player.
-- Huts and granaries are furnished, and their doors open when you come near. Both big houses have a loft, and the upper village has a lookout tower. Five chests hold bandages, a flare or seeds.
-- Lakes ripple, reflect the cliffs and foam along the banks. Waterfalls have spray and mist. Under water the view is murky, with shafts of light.
-- Grass, ferns, bushes, creepers and trees grow all over the level and sway in the wind.
-- Shots scare the animals. Birds fly off, some of them out of the trees, rabbits run and fish scatter.
-- Fences, barrels, carts and furniture break when you shoot them. Explosions open five walls of the big houses, and you, your shots and the creatures can go through the holes.
-- Large monsters break the fences they walk into.
-- Things throw up dust when they break or land hard. A hearth and a potter's kiln burn in the lower village, and smoke rises from the kiln's chimney.
 - Trees, posts and huts block your way.
-- There are crickets in the grass, birds and leaves in the trees, and drops in the caves.
 
-### Levels
+## Levels
 
 In playing order. The ticked levels are done.
 
