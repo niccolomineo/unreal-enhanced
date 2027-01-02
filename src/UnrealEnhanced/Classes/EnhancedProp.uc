@@ -3,6 +3,7 @@ class EnhancedProp extends PhysicsProp;
 var Enhanced Mod;
 var int Thing;          // of Enhanced.T
 var int Part[4], Parts; // of Enhanced.A
+var transient EnhancedJet Leak; var vector Hole; var float Left;
 var float Still, Dusty; var vector Known, There; var int Near[12]; // the models around Known are solid for it
 
 function Set(Enhanced M, int I)
@@ -22,7 +23,7 @@ function Set(Enhanced M, int I)
 	F = FMax(F, 0.5); E.X *= F; E.Y *= F;
 	Box.Extent = E * 2; // from side to side
 	Mass = FClamp(E.X * E.Y * E.Z * 0.004, 4, 90);
-	if (M.T[I].Of == 1) Buoyancy = Mass * 0.3; else Buoyancy = Mass * 1.3;
+	if (M.T[I].Of == 1 || M.T[I].Of == 4) Buoyancy = Mass * 0.3; else Buoyancy = Mass * 1.3;
 	CrushDamageScaling = Mass / 90;
 	bCollideWorld = true; SetCollision(true, true, true, true);
 	SetPhysics(PHYS_RigidBody);
@@ -31,6 +32,7 @@ function Tick(float Delta)
 {
 	local int K; local EnhancedMesh M; local vector At;
 	if (Mod == None) return;
+	if (Leak != None) Blow(Delta);
 	if (VSize(Location - Known) > 60) { Known = Location; Mod.Firm(Location, 120); }
 	At = Location; if (CurrentCarrier == None) At.Z += Mod.Settle(Location, Rotation, Mod.T[Thing].E, There, Near);
 	Mod.Now[Thing] = At; Mod.Turn[Thing] = Rotation;
@@ -46,6 +48,21 @@ function Tick(float Delta)
 	Still += Delta;
 	if (Still > 0.6) Rest();
 }
+// A canister with a hole in it flies about until it is empty
+function Burst(vector At)
+{
+	Hole = (At - Location) << Rotation; if (VSize(Hole) < 2) Hole = vect(3,0,0);
+	Leak = Spawn(class'EnhancedJet',,, At, rot(0,0,0)); Leak.Aim(Normal(Hole >> Rotation)); Left = 2.5 + FRand();
+}
+function Blow(float Delta)
+{
+	local vector Out;
+	Left -= Delta; Still = 0; Out = Hole >> Rotation;
+	if (Left <= 0) { Leak.Empty(); Leak = Nothing_(); return; }
+	Leak.SetLocation(Location + Out); Leak.Aim(Normal(Out));
+	PhysicsData.Impulse(Normal(Out) * (-700 * Mass * Delta * FMin(Left, 1)), Location + Out);
+}
+function EnhancedJet Nothing_() { local EnhancedJet J; return J; } // ponytail: this compiler dies on a plain None
 // As light as where it is now, against where its light was worked out
 function Shine(float Share)
 {
@@ -81,6 +98,7 @@ function TakeDamage(int Damage, Pawn By, vector At, vector Momentum, name Kind)
 function PhysicsImpact(float Threshold, vector At, vector N, Actor Other)
 {
 	if (CurrentCarrier != None) return;
+	if (Mod.T[Thing].Of > 3) { if (Threshold > 50 && Level.TimeSeconds > Dusty) { Dusty = Level.TimeSeconds + 0.12; if (Mass > 8) PlaySound(Sound'GrenadeFloor', SLOT_None, FClamp(Threshold / 500, 0.1, 0.8),, 1100, 0.5 + 0.2 * FRand()); else PlaySound(Sound'Shell2', SLOT_None, FClamp(Threshold / 300, 0.15, 1),, 900, 0.6 + 0.3 * FRand()); } return; } // it clanks
 	if (Threshold > 60) PlaySound(Sound'Endpush', SLOT_None, FClamp(Threshold / 400, 0.2, 1),, 900, 1.2 + 0.6 * int(Mod.T[Thing].Of == 1) + FRand() * 0.3);
 	if (Threshold > 200 && Level.TimeSeconds > Dusty) { Dusty = Level.TimeSeconds + 0.3; Mod.Dust(At, 3 + VSize(Mod.T[Thing].E) * 0.3, 3, FMin(Threshold / 800, 0.7)); }
 	if (Mod.T[Thing].Of == 1 && Threshold > 350) Mod.Harm(Thing, Threshold * 0.05, At, Velocity, 'Crushed', Instigator); // clay

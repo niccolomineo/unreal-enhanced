@@ -179,7 +179,7 @@ int main(int argc, char** argv)
 	}
 	each((int)probes.size(), [&](int i) { Probe& b = probes[i]; if (charts[b.chart].unlit) return; const Dot& d = sheets[b.chart].dot[b.at]; for (const Lamp& l : lamps) { float a = amount(l, d.p, d.n); if (a > .004f) b.direct = b.direct + l.colour * (a * (l.group < 0 ? 1 : .6f) * (l.effect == 17 ? 1 : seen(tree, l, d.p, d.n, 4))); } });
 	say("lamps on the probes");
-	const int Rays = 160;
+	const int Rays = 160; std::vector<V> there(starts.size()); // how light it is in some places in the open
 	for (int round = 0; round < 2; round++)
 	{
 		std::unordered_map<uint64_t, std::pair<V, float>> back; for (const Probe& b : probes) { const Dot& d = sheets[b.chart].dot[b.at]; auto& e = back[key(d.p, d.n)]; e.first = e.first + b.direct + b.around; e.second++; }
@@ -193,6 +193,14 @@ int main(int argc, char** argv)
 				auto e = back.find(key(p + n * .5f, n)); if (e != back.end()) sum = sum + solids[t].albedo * e->second.first * (1 / e->second.second); sum = sum + solids[t].glow;
 			}
 			b.open = open / Rays; b.around = sum * (Bounce / Rays);
+		});
+		if (round == 1) each((int)starts.size(), [&](int i)
+		{
+			V p = starts[i], sum, direct; int good = 0; for (int k = 0; k < 6; k++) { V d; d[k / 2] = k & 1 ? 1.0f : -1.0f; d = unit(d + V{ .013f, .017f, .011f }); float far = 1e5f; int t = tree.hit(p, d, far, false); if (t < 0) return; good += dot(cross(solids[t].p[1] - solids[t].p[0], solids[t].p[2] - solids[t].p[0]), d) < 0; }
+			if (good < 5) return; // in a wall
+			for (const Lamp& l : lamps) { V to = l.at - p; float d = length(to); if (d >= l.radius || d < 1) continue; float a = l.effect == 17 ? amount(l, p, V{}) : falloff(l, d) * .5f * seen(tree, l, p, to * (1 / d), 4); direct = direct + l.colour * (a * (l.group < 0 ? 1 : .6f)); }
+			for (int k = 0; k < Rays; k++) { float z = 1 - (2 * k + 1) / (float)Rays, r = std::sqrt(1 - z * z), a = k * 2.3999632f, far = 1e5f; V way{ r * std::cos(a), r * std::sin(a), z }; int t = tree.hit(p, way, far, false); if (t < 0) continue; V q = p + way * far, n = unit(cross(solids[t].p[1] - solids[t].p[0], solids[t].p[2] - solids[t].p[0])); if (dot(n, way) > 0) n = n * -1; auto e = back.find(key(q + n * .5f, n)); if (e != back.end()) sum = sum + solids[t].albedo * e->second.first * (1 / e->second.second); sum = sum + solids[t].glow; }
+			there[i] = direct + sum * (Bounce / Rays) + V{ Dim, Dim, Dim };
 		});
 		say("bounce");
 	}
@@ -240,5 +248,5 @@ int main(int argc, char** argv)
 		for (int round = 0; round < 3; round++) { auto old = m; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (!old[y * W + x]) { int n = 0; std::vector<V> sum(1 + A.groups); for (int q = -1; q <= 1; q++) for (int r = -1; r <= 1; r++) { int X = x + r, Y = y + q; if (X >= 0 && Y >= 0 && X < W && Y < H && old[Y * W + X]) { n++; for (int g = 0; g <= A.groups; g++) sum[g] = sum[g] + out[a][g][Y * W + X]; } } if (n) { m[y * W + x] = 1; for (int g = 0; g <= A.groups; g++) out[a][g][y * W + x] = sum[g] * (1.0f / n); } } }
 		for (int k = 0; k < A.frames; k++) for (int q = 0; q < W * H; q++) { V v = out[a][0][q]; for (int g = 0; g < A.groups; g++) v = v + out[a][g + 1][q] * A.weight[k][g]; float top = std::max({ v.x, v.y, v.z }), s = top > .6f ? (.6f + .4f * (1 - std::exp(-(top - .6f) / .4f))) / top : 1; for (int e = 0; e < 3; e++) bytes[a].push_back((uint8_t)std::lround(clamp01(v[e] * s) * 255)); }
 	});
-	for (auto& b : bytes) fwrite(b.data(), 1, b.size(), f); fclose(f); say("written");
+	for (auto& b : bytes) fwrite(b.data(), 1, b.size(), f); fwrite(there.data(), sizeof(V), there.size(), f); fclose(f); say("written");
 }

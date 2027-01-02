@@ -1,7 +1,7 @@
 // Takes, carries, puts down and throws one thing of each kind as a player would (?Grab=1; 2: of the game's own; 3: of the bodies), or lets go of every thing at once, to see which have nothing to stand on (?Grab=All)
 class TestGrab extends Mutator;
 var string S; var transient bool bSame;
-var Enhanced E; var PlayerPawn P; var int N, K; var vector Was; var byte bSeen[8]; var Decoration D; var rotator R; var string What; var EnhancedProp C; var Decoration Kind[12]; var int Count;
+var Enhanced E; var PlayerPawn P; var int N, K; var vector Was; var byte bSeen[16]; var Decoration D; var rotator R; var string What; var EnhancedProp C; var Decoration Kind[12]; var int Count;
 function string Alive() { local Pawn C; local int A, B, O; foreach AllActors(class'Pawn', C) if (C.Mesh != None && C != P) { if (Left(string(C.Mesh), 14) ~= "EnhancedLife.E") A++; else if (Left(string(C.Mesh), 14) ~= "EnhancedLife.F") B++; else O++; } return A $ " near " $ B $ " far " $ O $ " old"; }
 function string Get(string Key) { return Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), Key); }
 function Aim(vector At) { R = rotator(At - P.Location - vect(0,0,1) * P.EyeHeight); P.ClientSetRotation(R); P.SetRotation(R); P.ViewRotation = R; }
@@ -28,11 +28,19 @@ Begin:
 	foreach AllActors(class'Enhanced', E) break;
 	foreach AllActors(class'PlayerPawn', P) break;
 	P.ReducedDamageType = 'All';
+	P.GotoState('PlayerWalking'); P.EyeHeight = P.BaseEyeHeight; // in the Vortex Rikers one wakes up first
 	if (Get("Grab") ~= "Dust") // breaks a few of each kind before one's eyes
 	for (N = int(Get("From")); N < E.Things && Count < 6; N++)
 	{
 		K = E.T[N].Of; if (bSeen[K] > 1 || VSize(E.T[N].E) < 15 || !Near(E.T[N].P, 110 + E.T[N].E.X)) continue;
 		bSeen[K]++; Count++; Log("TRIAL breaks " $ N $ " of " $ K); Sleep(0.3); E.Harm(N, 1000, E.T[N].P, vector(P.ViewRotation) * 50, 'Exploded', P); Sleep(0.2); Shot(); Sleep(0.6); Shot(); Sleep(0.2);
+	}
+	if (Get("Grab") ~= "Burst") // shoots holes into what is under pressure
+	for (N = 0; N < E.Things && Count < 3; N++)
+	{
+		if (E.T[N].Of != 5 || !Near(E.T[N].P, 110)) continue;
+		Count++; Was = E.Now[N]; E.Harm(N, 20, E.T[N].P + Normal(P.Location - E.T[N].P) * 6 + vect(1,2,2), vector(P.ViewRotation) * 500, 'shot', P); E.Harm(N, 20, E.T[N].P + Normal(P.Location - E.T[N].P) * 6 + vect(1,2,2), vector(P.ViewRotation) * 500, 'shot', P);
+		for (K = 0; K < 8; K++) { Sleep(0.5); Aim(E.Now[N]); Log("TRIAL burst " $ N $ " after " $ (K + 1) * 0.5 $ " s " $ (E.Now[N] - Was)); if (K < 3) Shot(); }
 	}
 	if (Get("Grab") ~= "Save") // saves with something in hand and something else in the air, loads that and goes on
 	{
@@ -61,7 +69,7 @@ Begin:
 		K = E.T[N].Of + 4 * int(E.T[N].E.Z < 9); if (bSeen[K] == 1) continue;
 		if (!Near(E.Now[N], 55 + E.T[N].E.X)) continue;
 		bSeen[K] = 1; What = "thing " $ N $ " of " $ E.T[N].Of $ " size " $ E.T[N].E; Was = E.Now[N];
-		Sleep(0.3); P.Grab(); D = P.CarriedDecoration; Log("TRIAL " $ What $ ": holds " $ D $ " from " $ VSize(Was - P.Location));
+		Sleep(0.3); P.Grab(); D = P.CarriedDecoration; Log("TRIAL " $ What $ ": holds " $ D $ " from " $ VSize(Was - P.Location) $ ", " $ P.GetStateName() $ " at " $ P.Location $ " looks " $ P.ViewRotation $ " reach " $ E.Reach(P.Location + vect(0,0,1) * P.EyeHeight, vector(P.ViewRotation), E.Now[N], VSize(E.T[N].E) * 0.7));
 		if (D == None) continue;
 		Sleep(0.7); Log("TRIAL   carried: " $ (P.CarriedDecoration != None) $ ", " $ VSize(E.Now[N] - P.Location) $ " away, went " $ VSize(E.Now[N] - Was));
 		R.Yaw += 16384; R.Pitch = -3000; P.ClientSetRotation(R); P.ViewRotation = R;

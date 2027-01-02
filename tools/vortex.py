@@ -1,16 +1,17 @@
 """vortex.py: the Vortex Rikers with walls that have a shape, and light of their own: reads the game's map, writes the package EnhancedVortex and what stands where (EnhancedDecks). Before it: enlarge.py"""
-import sys, os, time, math, collections, struct, subprocess, shutil
+import sys, os, time, math, collections, struct, subprocess, shutil, types
 from multiprocessing import Pool
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter as blur, gaussian_filter1d
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, HERE + '/tools'); os.chdir(HERE)
-import solid, recipes, dxt, larger
+import solid, recipes, dxt, larger, fittings
 from level import Level, Package
 GAME = 'home/Library/Application Support/Unreal/'; SRC = 'src/EnhancedVortex/'; OUT = 'out-vortex/'
 CELL, SHIFT, CUBE = 512, 5.3, 128; NEAR = (700, 1700) # from where on a model gets simpler
 LEAVE = {'Energy', 'cststeam', 'cbstatic', 'oddlitnin', 'CBlood2', 'Glassh', 'Glassg', 'vscreen3', 'Vwarn1', 'Vscreen1', 'MGrateM', 'scrn_A00', 'scrnbrok'} # glass, gratings, and what moves by itself: the map goes on showing them
 FAR = {2} # zones that are only looked into
+SHINES = ('Lights9', 'Lights9d', 'Clngwk1', 'LIGHTX', 'VLight1', 'lights9a')
 L = Level(GAME + 'Maps/Vortex2.unr'); packs = {}
 def short(t): return t.split('.')[-1]
 def pack(p):
@@ -21,7 +22,7 @@ def about(t):
     except StopIteration: return 128, 128
 MOVERS = [a for a in L.actors if a['class'] == 'Mover']; BRUSH = {a['name']: L.brush(a) for a in MOVERS}; TEX = sorted({L.full(s['tex']) for s in L.surfs if s['tex']} | {f[0] for b in BRUSH.values() for f in b}); SIZE = {t: about(t) for t in TEX}
 def leave(s, t, z): return not s['tex'] or s['flags'] & 0x04000001 or s['flags'] & 0x08000004 == 4 or short(t) in LEAVE
-def own(t): return 'V' + ''.join(c for c in short(t).upper() if c.isalnum())
+def own(t): return 'Fit' + t[4:] if t[:4] == 'Fit.' else 'V' + ''.join(c for c in short(t).upper() if c.isalnum())
 
 def smooth(t): # normals of every corner: round where the faces turn little. Large faces count more
     n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); a = np.linalg.norm(n, axis=1); u = n / np.maximum(a, 1e-9)[:, None]
@@ -99,6 +100,8 @@ def hue(h, s, b): # the engine's colour of a lamp, against a half of what its li
 def turned(r): # the axes of something that is turned so, in rows
     p, y, l = [a * math.pi / 32768 for a in r]; sp, cp, sy, cy, sr, cr = math.sin(p), math.cos(p), math.sin(y), math.cos(y), math.sin(l), math.cos(l)
     return np.array([[cp*cy, cp*sy, sp], [sr*sp*cy - cr*sy, sr*sp*sy + cr*cy, -sr*cp], [-(cr*sp*cy + sr*sy), cy*sr - cr*sp*sy, cr*cp]])
+def passes(a): # the corners of the box around all places that a mover gets to
+    c = np.concatenate([f[7] for f in BRUSH[a['name']]]); w = (c - a.get('PrePivot', np.zeros(3))) @ turned(a.get('Rotation', (0, 0, 0))) + a['Location']; w = np.concatenate([w] + [w + a[k] for k in a if k.startswith('KeyPos')]); return w.min(0), w.max(0)
 def table(f, a): a = a.astype('f4') if isinstance(a, np.ndarray) else a; f.write(struct.pack('<i', len(a))); f.write(a.tobytes() if isinstance(a, np.ndarray) else b''.join(a))
 def bake(what, solids, lamps, faces, charts, atlases, knobs, starts, name):
     with open(OUT + what + '.in', 'wb') as f: table(f, solids); table(f, lamps); table(f, faces); table(f, charts); table(f, atlases); table(f, np.array(knobs)); table(f, np.array(starts, 'f4').reshape(-1, 3))
@@ -111,6 +114,16 @@ class Chart: # the part of a region that lies in one cell of the level, or all o
     def own(c, t): return solid.place(c.r, t) if c.frame is None else solid.place(c.r, t) - c.frame[0] # a mover's model stands around its own middle
     def way(c, n, world=False): n = n[..., :1] * c.r.X + n[..., 1:2] * c.r.Y + n[..., 2:] * c.r.N; return n @ c.frame[1] if world and c.frame is not None else n
     def faces(c): t, n, e = c.got[min(c.got)]; T = np.zeros((len(t), 3, 9), 'f4'); T[..., :2] = t[..., :2] / c.step - c.o; T[..., 2:5] = c.at(t); T[..., 5:8] = c.way(n, True); T[..., 8] = t[..., 2]; return np.concatenate([T.reshape(-1, 27), e[:, None].astype('f4')], 1)
+    def skins(c): # of each stage: corners, place in the picture, in the dots, which way they face
+        for q, (t, n, e) in c.got.items(): yield q, c.own(t), np.concatenate([t[..., :2], np.ones(t.shape[:2] + (1,))], -1) @ c.r.M.T / SIZE[c.r.tex], t[..., :2] / c.step - c.o, c.way(n)
+class Bit(Chart): # a piece of something that lies or hangs about
+    def __init__(c, p, step): c.p, c.frame, c.step, c.r = p, None, step, types.SimpleNamespace(tex='Fit.' + p.tex[3:], unlit=False); c.n = smooth(p.t); c.got = {0: (p.t,)}; f = p.flat.reshape(-1, 2); c.lo2, c.hi2 = f.min(0), f.max(0); c.fit(step); w = p.t.reshape(-1, 3); c.lo, c.hi = w.min(0), w.max(0)
+    def faces(c): T = np.zeros((len(c.p.t), 3, 9), 'f4'); T[..., :2] = c.p.flat / c.step - c.o; T[..., 2:5] = c.p.t; T[..., 5:8] = c.n; return np.concatenate([T.reshape(-1, 27), np.full((len(T), 1), c.p.glow, 'f4')], 1)
+    def skins(c): yield 0, c.p.t, c.p.uv, c.p.flat / c.step - c.o, c.n
+def furnish(): # where things lie and hang, from the plain map
+    dark = [a['Location'] for a in L.actors if a['class'] in ('ExplosionChain', 'SmokeGenerator') or a['class'] == 'Light' and a.get('LightType', 1) not in (1, 2)]
+    return fittings.furnish(L, [passes(a) for a in MOVERS], FAR, SHINES, np.array(dark))
+def fit_skin(n): dxt.dds(SRC + 'Textures/%s.dds' % n, (fittings.paint(n) + .5).astype('u1')); return n
 def chart(c, atlas, x, y, first): return struct.pack('<8if', atlas, x, y, *c.size.tolist(), first, len(c.got[min(c.got)][0]), c.r.unlit, c.step)
 def three(n): return chr(48 + (n & 31)) + chr(48 + (n >> 5 & 31)) + chr(48 + (n >> 10))
 V = lambda v: '(X=%g,Y=%g,Z=%g)' % tuple(v)
@@ -129,56 +142,76 @@ if __name__ == '__main__':
     lamps = [a for a in L.actors if a['class'] in ('Light', 'TriggerLight', 'Spotlight') and 'Location' in a and not a.get('bSpecialLit')]; vary = [a for a in lamps if a['class'] == 'TriggerLight' or a.get('LightType', 1) != 1]; number = {id(a): i for i, a in enumerate(vary)}
     shining = [struct.pack('<8f2i', *a['Location'], *hue(a.get('LightHue', 0), a.get('LightSaturation', 255), a.get('LightBrightness', 64)), 25 * (a.get('LightRadius', 64) + 1), 5, a.get('LightEffect', 0), number.get(id(a), -1)) for a in lamps]
     with Pool(10) as pool:
-        used = {r.tex for r in R}; skins = pool.map_async(skin, sorted(used)); stages = pool.map(one, R, chunksize=8); still = [i for i in range(len(R)) if not own_by[i]]; parts = dict(zip(still, pool.map(cells, [(R[i], stages[i]) for i in still], chunksize=32))); say(len(R), 'walls', [sum(len(s[l][0]) for s in stages) for l in range(3)], 'triangles')
+        used = {r.tex for r in R}; skins = pool.map_async(skin, sorted(used)); about_ = pool.apply_async(furnish); stages = pool.map(one, R, chunksize=8); still = [i for i in range(len(R)) if not own_by[i]]; parts = dict(zip(still, pool.map(cells, [(R[i], stages[i]) for i in still], chunksize=32))); say(len(R), 'walls', [sum(len(s[l][0]) for s in stages) for l in range(3)], 'triangles')
         cuts = [(R[k], cell, got) for k, c in parts.items() for cell, got in c.items()]; charts = [Chart(r, got, 8 if r.zone in FAR else 1) for r, _, got in cuts]; keys = [(r.zone, *cell) for r, cell, _ in cuts]
         charts += [Chart(R[i], dict(enumerate(stages[i])), 1, frames[own_by[i]]) for i in range(len(R)) if own_by[i]]; keys += [o for o in own_by if o]
-        ink = {t: np.asarray(Image.open(f).convert('RGB'), float).mean((0, 1)) / 255 if os.path.exists(f := 'keep/tex/%s.%s.png' % (t.split('.')[0], short(t))) else np.full(3, .3) for t in used}; stuff = []
+        # Things stand on what rises from the floor, not on the plane of it
+        ground = [solid.place(R[i], stages[i][0][0]) for i in still if R[i].N[2] > .99]; ground = np.concatenate([np.stack([t.min(1)[:, 0], t.min(1)[:, 1], t.max(1)[:, 0], t.max(1)[:, 1], t.max(1)[:, 2]], 1) for t in ground])
+        def top(p, e): g = ground[(ground[:, 0] < p[0] + e[0]) & (ground[:, 2] > p[0] - e[0]) & (ground[:, 1] < p[1] + e[1]) & (ground[:, 3] > p[1] - e[1]) & (np.abs(ground[:, 4] - p[2]) < 6)]; return g[:, 4].max() if len(g) else p[2]
+        lie, hang = about_.get(); things, fit, blobs, tips = [], {}, [], [] # fit: what each of our small models is turned around
+        for i, (kind, pieces, p) in enumerate(lie):
+            t = np.concatenate([q.t.reshape(-1, 3) for q in pieces]); lo, hi = t.min(0), t.max(0); foot = np.array([p[0], p[1], top(p + (lo + hi) / 2 * [1, 1, 0], (hi - lo) / 2)]); E = (hi - lo) / 2; mid = foot + (lo + hi) / 2; n = 'Kit%03d' % i; fit[n] = mid; E_ = np.maximum(E, 1)
+            charts += [Bit(q.moved(foot), .7) for q in pieces]; keys += [n] * len(pieces); things.append((kind, mid, E_)); blobs.append(('Shade%03d' % i, foot + [(lo + hi)[0] / 2, (lo + hi)[1] / 2, .15], E + 2 + .18 * E[2]))
+        for i, (kind, pieces, hold, end) in enumerate(hang):
+            n = '%s%03d' % (kind, i); t = np.concatenate([q.t.reshape(-1, 3) for q in pieces]); fit[n] = np.round((t.min(0) + t.max(0)) / 2) if hold is None else hold; charts += [Bit(q, 1 if kind == 'Junk' else 1.3) for q in pieces]; keys += [n] * len(pieces)
+            if end is not None: tips.append((n, end))
+        say(len(lie), 'things', len(hang), 'cables and heaps'); ink = {t: np.asarray(Image.open(f).convert('RGB'), float).mean((0, 1)) / 255 if os.path.exists(f := 'keep/tex/%s.%s.png' % (t.split('.')[0], short(t))) else np.full(3, .3) for t in used}; stuff = []
         for i, c in enumerate(charts): # what stops light: the plain walls
-            if c.frame is not None: continue
-            t = c.at(c.got[2][0]).reshape(-1, 9) if 2 in c.got else np.zeros((0, 9)); shine = 1.5 if c.r.unlit else .7 if short(c.r.tex) in ('Lights9', 'Lights9d', 'Clngwk1', 'LIGHTX', 'VLight1', 'lights9a') else 0; stuff.append((i, np.concatenate([t, np.broadcast_to([*ink[c.r.tex], *(ink[c.r.tex] * shine)], (len(t), 6))], 1).astype('<f4')))
+            if c.frame is not None or isinstance(c, Bit): continue
+            t = c.at(c.got[2][0]).reshape(-1, 9) if 2 in c.got else np.zeros((0, 9)); shine = 1.5 if c.r.unlit else .7 if short(c.r.tex) in SHINES else 0; stuff.append((i, np.concatenate([t, np.broadcast_to([*ink[c.r.tex], *(ink[c.r.tex] * shine)], (len(t), 6))], 1).astype('<f4')))
         solids = lambda of: [x.tobytes() for x in (np.frombuffer(np.concatenate([a, np.full((len(a), 1), of[i], '<i4').view('<f4')], 1).tobytes(), 'V64') for i, a in stuff) for x in x]
         counts = np.cumsum([0] + [len(c.got[min(c.got)][0]) for c in charts]); faces = np.concatenate([c.faces() for c in charts]); knobs = [1.35, 1, .003]
         most = bake('touch', solids([0] * len(charts)), shining, faces, [chart(c, 0, 0, 0, int(counts[i])) for i, c in enumerate(charts)], [], knobs, [], 'f4').reshape(len(charts), -1)
         # A model for each cell; what a changing lamp shines on is one of its own, with a picture for each state of that lamp
         def state(a): return ('T', a['name'], LEVELS) if a['class'] == 'TriggerLight' else ('P', a.get('LightPeriod', 32), CYCLE) if a['LightType'] == 2 else ('F', a['name'], LEVELS)
-        group = collections.defaultdict(list)
-        for i, k in enumerate(keys): top = int(most[i].argmax()); group[(k if isinstance(k, tuple) else (k,)), state(vary[top]) if most[i, top] > .035 else ()].append(i)
+        group = collections.defaultdict(list); whole = collections.defaultdict(lambda: np.zeros(len(vary)))
+        for i, k in enumerate(keys):
+            if k in fit: whole[k] = np.maximum(whole[k], most[i]) # these stay in one piece
+        for i, k in enumerate(keys): m = whole[k] if k in fit else most[i]; first = int(m.argmax()); group[(k if isinstance(k, tuple) else (k,)), state(vary[first]) if m[first] > .035 else ()].append(i)
         models, jobs, atlases, sheets, looked_into, of = [], [], [], [], set(), [0] * len(charts); order = sorted(group, key=str)
         for (k, wane) in order:
-            mine = [charts[i] for i in group[k, wane]]; frame = mine[0].frame; taken = sum(m[0].split('Z')[0] == k[0] for m in models); name = k[0] + 'Z%d' % taken if frame is not None else 'Hull%03d' % len(models)
+            mine = [charts[i] for i in group[k, wane]]; frame = mine[0].frame; taken = sum(m[0].split('Z')[0] == k[0] for m in models); name = k[0] if k[0] in fit else k[0] + 'Z%d' % taken if frame is not None else 'Hull%03d' % len(models)
             if wane: [c.fit(c.step * ROUGH) for c in mine]
-            if frame is None and k[0] in FAR: looked_into.add(name)
+            if name in fit or frame is None and k[0] in FAR: looked_into.add(name)
             at = pack_([tuple(c.size) for c in mine]); steps = [c.step for c in mine]
             for f in (1.15, 1.3): # half the picture if the light need only be a little coarser for that
                 [c.fit(s * f) for c, s in zip(mine, steps)]; less = pack_([tuple(c.size) for c in mine])
                 if less[0] * less[1] < at[0] * at[1]: at = less; break
             else: [c.fit(s) for c, s in zip(mine, steps)]
-            W, H, spots = at; lo, hi = np.min([c.lo for c in mine], 0), np.max([c.hi for c in mine], 0); mid = np.round((lo + hi) / 2) if frame is None else frame[2]; stage = [collections.defaultdict(list) for _ in range(3)]
+            W, H, spots = at; lo, hi = np.min([c.lo for c in mine], 0), np.max([c.hi for c in mine], 0); mid = fit[name] if name in fit else np.round((lo + hi) / 2) if frame is None else frame[2]; stage = [collections.defaultdict(list) for _ in range(3)]
             for i, c, (x, y) in zip(group[k, wane], mine, spots):
                 of[i] = len(models); sheets.append((i, chart(c, len(models), x, y, int(counts[i]))))
-                for q, (t, n, e) in c.got.items():
-                    p = np.concatenate([t[..., :2], np.ones(t.shape[:2] + (1,))], -1) @ c.r.M.T / SIZE[c.r.tex]; s = (t[..., :2] / c.step - c.o + (x, y)) / (W, H); stage[q][own(c.r.tex)].append((c.own(t) - (mid if frame is None else 0), p, s, c.way(n)))
+                for q, t, p, s, n in c.skins(): stage[q][own(c.r.tex)].append((t - (mid if frame is None else 0), p, (s + (x, y)) / (W, H), n))
             with_ = [i for i in np.argsort(-most[group[k, wane]].max(0)) if wane and state(vary[i])[:2] == wane[:2]][:6]; weight = np.zeros((16, 6), 'f4')
             for f in range(wane[2] if wane else 1): weight[f, :len(with_)] = [.6 + .39 * math.sin(2 * math.pi * (f / CYCLE + vary[i].get('LightPhase', 0) / 256)) if wane[0] == 'P' else f / (LEVELS - 1) for i in with_]
             atlases.append(struct.pack('<4i6i', W, H, wane[2] if wane else 1, len(with_), *([int(i) for i in with_] + [0] * 6)[:6]) + weight.tobytes()); models.append((name, mid, lo, hi, wane, W, H, [sorted(s) for s in stage]))
             jobs += [(name + 'abc'[q], [tuple(np.concatenate(x) for x in zip(*stage[q][t])) for t in sorted(stage[q])]) for q in range(3) if stage[q]]
         say(len(models), 'models', round(sum(m[5] * m[6] for m in models) / 1e6, 1), 'M dots,', round(sum(m[5] * m[6] * (m[4][2] if m[4] else 1) for m in models) / 1e6, 1), 'with all states of the lamps;', sum(bool(m[4]) for m in models), 'change'); made = pool.map(obj, jobs, chunksize=4); say('most corners', max(a for a, _ in made), 'most triangles', max(b for _, b in made))
-        raw = bake('light', solids(of), shining, np.concatenate([c.faces() for c in charts]), [c for _, c in sorted(sheets)], atlases, knobs, [], 'u1'); at = 0; lit = []
+        box = np.concatenate([p for p in ([a['Location']] for a in L.actors if a['class'] in ('PlayerStart', 'PathNode', 'Light', 'InventorySpot', 'Teleporter'))]); corner = np.floor(box.min(0) / CUBE) * CUBE - CUBE * 3; span = np.ceil((box.max(0) + CUBE * 3 - corner) / CUBE).astype(int)
+        x, y, z = np.meshgrid(*(np.arange(k * 2) for k in span), indexing='ij'); grid = (np.stack([x, y, z], -1).transpose(2, 1, 0, 3).reshape(-1, 3) + .5) * 64 + corner # how light it is there, for what one carries about
+        raw = bake('light', solids(of), shining, np.concatenate([c.faces() for c in charts]), [c for _, c in sorted(sheets)], atlases, knobs, grid, 'u1'); at = 0; lit = []; tone = {}
         for name, *_, wane, W, H, _ in models:
-            for f in range(wane[2] if wane else 1): lit.append((name + '_%d' % f if wane else name, raw[at:at+W*H*3].reshape(H, W, 3))); at += W * H * 3
-        pool.map(light_, lit, chunksize=4); skins.get(); say(len(lit), 'pictures of light')
+            n = wane[2] if wane else 1; l = raw[at:at+W*H*3*n].reshape(n, H, W, 3); at += W * H * 3 * n
+            if name[:3] == 'Kit': tone[name] = min(1, max(np.percentile(l, 99.5) / 235, .15)); l = np.minimum(l / tone[name], 255).astype('u1') # room to get lighter where one carries it
+            for f in range(n): lit.append((name + '_%d' % f if wane else name, l[f]))
+        glow = raw[at:].view('<f4').reshape(-1, 3); pool.map(light_, lit, chunksize=4); skins.get(); fits = pool.map(fit_skin, sorted({'Fit' + c.r.tex[4:] for c in charts if isinstance(c, Bit)})); Image.fromarray((fittings.blob() + .5).astype('u1')).quantize(256).save(SRC + 'Textures/FitBlob.pcx')
+        for name, p, e in blobs: # the shade under each thing, to be taken away with it
+            q = np.array([(-1, -1), (1, -1), (1, 1), (-1, -1), (1, 1), (-1, 1)], float).reshape(2, 3, 2); t = np.concatenate([q * e[:2], np.zeros((2, 3, 1))], 2); pool.apply(obj, ((name + 'a', [(t, q / 2 + .5, q / 2 + .5, np.broadcast_to([0, 0, 1.], (2, 3, 3)))]),)); models.append((name, p, p - [*e[:2], 0], p + [*e[:2], 0], (), 1, 1, [['FitBlob'], [], []])); looked_into.add(name)
+        say(len(lit), 'pictures of light')
         # What is in sight from where
-        box = np.concatenate([p for p in ([a['Location']] for a in L.actors if a['class'] in ('PlayerStart', 'PathNode', 'Light', 'InventorySpot', 'Teleporter'))]); lo = np.floor(box.min(0) / CUBE) * CUBE - CUBE * 3; n = np.ceil((box.max(0) + CUBE * 3 - lo) / CUBE).astype(int)
-        sight = bake('see', solids(of), [], np.zeros((0, 28)), [], [], knobs + [*lo, CUBE, *n, len(models)], [a['Location'] for a in L.actors if a['class'] in ('PlayerStart', 'PathNode', 'InventorySpot', 'Teleporter')], 'u1').reshape(-1, len(models) + 1); say('sight')
-    sets, column = {}, ['000' * n[2]] * (n[0] * n[1])
+        sight = bake('see', solids(of), [], np.zeros((0, 28)), [], [], knobs + [*corner, CUBE, *span, len(models)], [a['Location'] for a in L.actors if a['class'] in ('PlayerStart', 'PathNode', 'InventorySpot', 'Teleporter')], 'u1').reshape(-1, len(models) + 1); say('sight')
+    number = {m[0]: k for k, m in enumerate(models)}; walls_ = [k for k, m in enumerate(models) if m[0][:4] == 'Hull' and m[0] not in looked_into] # small things are in sight when the walls around them are
+    for name in fit: m = models[number[name]]; near = [k for k in walls_ if (models[k][2] < m[3] + 90).all() and (models[k][3] > m[2] - 90).all()]; sight[:, number[name] + 1] = sight[:, [k + 1 for k in near]].max(1)
+    for name, _, _ in blobs: sight[:, number[name] + 1] = sight[:, number['Kit' + name[5:]] + 1]
+    sets, column = {}, ['000' * span[2]] * (span[0] * span[1])
     bits = np.pad(sight[:, 1:], ((0, 0), (0, -len(models) % 5))).reshape(len(sight), -1, 5) @ [1, 2, 4, 8, 16] + 48
-    for i in range(n[0] * n[1]): column[i] = ''.join(three(sets.setdefault(bytes(bits[i + z * n[0] * n[1]].astype('u1')).decode(), len(sets) + 1) if sight[i + z * n[0] * n[1], 0] else 0) for z in range(n[2]))
+    for i in range(span[0] * span[1]): column[i] = ''.join(three(sets.setdefault(bytes(bits[i + z * span[0] * span[1]].astype('u1')).decode(), len(sets) + 1) if sight[i + z * span[0] * span[1], 0] else 0) for z in range(span[2]))
     say(len(sets), 'sets,', round(sight[sight[:, 0] > 0, 1:].sum(1).mean()), 'models in sight on average')
-    own_ = {own(t) for t in used if os.path.exists(SRC + 'Textures/%s.dds' % own(t))}; execs = ['#exec TEXTURE IMPORT NAME=%s FILE="../EnhancedVortex/Textures/%s.dds" MIPS=ON LODSET=LODSET_None' % (t, t) for t in sorted(own_)]
+    own_ = set(fits) | {own(t) for t in used if os.path.exists(SRC + 'Textures/%s.dds' % own(t))}; execs = ['#exec TEXTURE IMPORT NAME=%s FILE="../EnhancedVortex/Textures/%s.dds" MIPS=ON LODSET=LODSET_None' % (t, t) for t in sorted(own_)] + ['#exec TEXTURE IMPORT NAME=FitBlob FILE="../EnhancedVortex/Textures/FitBlob.pcx" MIPS=ON LODSET=LODSET_None']
     for name, _, _, _, _, _, _, stage in models: # no name may be one of EnhancedArt's: the compiler takes the first it finds
         for q in (2, 1, 0):
             if not stage[q]: continue
-            m = name + 'abc'[q]; execs += ['#exec MESH MODELIMPORT STATICMESH MODELFILE="../EnhancedVortex/Models/%s.obj" UV2="../EnhancedVortex/Models/%s_uv2.obj" NAME=%s' % (m, m, m), '#exec STATICMESH UV2 MESH=%s MODE=UV2_TextureOverlay STYLE=STY_Modulated' % m]
+            m = name + 'abc'[q]; execs += ['#exec MESH MODELIMPORT STATICMESH MODELFILE="../EnhancedVortex/Models/%s.obj" UV2="../EnhancedVortex/Models/%s_uv2.obj" NAME=%s' % (m, m, m)] + ['#exec STATICMESH UV2 MESH=%s MODE=UV2_TextureOverlay STYLE=STY_Modulated' % m] * (name[:5] != 'Shade')
             for i, t in enumerate(stage[q]):
                 execs.append('#exec MESHMAP SETTEXTURE MESHMAP=%s NUM=%d TEXTURE=%s' % (m, i, t))
                 if i: execs.append('#exec STATICMESH GROUP NAME=%s INDEX=%d FLAGS="" TEX=%d SMOOTH=0' % (m, i, i))
@@ -192,17 +225,23 @@ if __name__ == '__main__':
         if stage[1]: execs.append('#exec STATICMESH LOD NAME=G%sa BIAS=%.4f LODMESH=G%sb' % (name, 800 / NEAR[0], name))
     execs += ['#exec TEXTURE IMPORT NAME=L%s FILE="../EnhancedVortex/Textures/%s.pcx" MIPS=OFF LODSET=LODSET_None' % (name, name) for name, _ in lit]
     open(SRC + 'Classes/EnhancedVortex.uc', 'w').write('// The models of the Vortex Rikers and their light\nclass EnhancedVortex extends Object;\n' + '\n'.join(execs) + '\n')
+    step = np.where(glow.max(1) > 0, 62 + 12 / 1.7 * np.log2(np.maximum(glow, 1e-3)).T, 0).T.round().clip(0, 74).astype(int); step[step == 44] = 43 # twelfths of a doubling as one sees it; 0 = not known, and 44 would be a backslash
+    rows = [''.join(chr(48 + k) for k in r.ravel()) if r.any() else '' for r in step.reshape(span[2] * 2 * span[1] * 2, span[0] * 2, 3)]
     wanes = [(i, m[4]) for i, m in enumerate(models) if m[4]]
     open('src/UnrealEnhanced/Classes/EnhancedDecks.uc', 'w').write('''// Written by vortex.py: what stands where in the Vortex Rikers, and which textures of the game it takes the place of
 class EnhancedDecks extends Enhanced;
 struct WaneIs { var int Of, Kind, Count; var float Period; var name By; }; // models whose light changes. Kind: 0 swells and ebbs, 1 flickers, 2 is switched. Count: of pictures. By: the lamp
 var array<WaneIs> Wane;
+struct TipIs { var int Of; var vector P; }; // the loose end of a cable, and which model that is
+var array<TipIs> Tip;
 defaultproperties
 {
 	Art="EnhancedVortex"
 %s
 }
-''' % '\n'.join(['\tCorner=' + V(lo), '\tCube=%d' % CUBE, '\tWide=%d' % n[0], '\tHigh=%d' % n[2]] + ['\tSeen(%d)="%s"' % (k, t) for t, k in sets.items()] + ['\tColumn(%d)="%s"' % c for c in enumerate(column)]
+''' % '\n'.join(['\tCorner=' + V(corner), '\tCube=%d' % CUBE, '\tWide=%d' % span[0], '\tHigh=%d' % span[2]] + ['\tSeen(%d)="%s"' % (k, t) for t, k in sets.items()] + ['\tColumn(%d)="%s"' % c for c in enumerate(column)]
         + ['\tWane(%d)=(Of=%d,Kind=%d,Count=%d,Period=%g,By=%s)' % (k, i, 'PFT'.index(w[0]), w[2], w[1] / 35 if w[0] == 'P' else 0, 'None' if w[0] == 'P' else w[1]) for k, (i, w) in enumerate(wanes)]
-        + ['\tA(%d)=(N="%s",P=%s,Lo=%s,Hi=%s)' % (i, m[0], V(m[1]), V(np.round(m[2], 1)), V(np.round(m[3], 1))) for i, m in enumerate(models)] + ['\tHide(%d)=(From="%s.",N="%s")' % (i, t.split('.')[0], short(t)) for i, t in enumerate(sorted(used))]))
+        + ['\tA(%d)=(N="%s",P=%s,Lo=%s,Hi=%s%s)' % (i, m[0], V(np.round(m[1], 2)), V(np.round(m[2], 1)), V(np.round(m[3], 1)), ',T=%d,G=%s' % (int(m[0][3:]) + 1, V(np.round([tone[m[0]]] * 3, 3))) if m[0] in tone else '') for i, m in enumerate(models)]
+        + ['\tT(%d)=(Of=%d,Health=30,Hole=-1,P=%s,E=%s,bLight=True,Under="Shade%03d")' % (i, 5 if k in fittings.PRESSED else 4, V(np.round(p, 2)), V(np.round(e, 2)), i) for i, (k, p, e) in enumerate(things)] + ['\tTip(%d)=(Of=%d,P=%s)' % (i, number[n], V(np.round(p, 1))) for i, (n, p) in enumerate(tips)]
+        + ['\tLit(0)=(P=%s,X=%d,Y=%d,Z=%d,First=0)' % (V(corner), *span * 2)] + ['\tRow(%d)="%s"' % (i, r) for i, r in enumerate(rows) if r] + ['\tHide(%d)=(From="%s.",N="%s")' % (i, t.split('.')[0], short(t)) for i, t in enumerate(sorted(used))]))
     say('done', len(execs), 'commands', len(wanes), 'with changing light')

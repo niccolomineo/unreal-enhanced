@@ -5,7 +5,7 @@ struct LeakIs { var vector P, Way; };
 var array<Texture> Shown; var array<int> First, At; // pictures of the light on the models of Wane: where those of each begin, and which one it has now
 var array<Light> Lit_; var array<float> Until, Level_; // the lamp of each that flickers or is switched; for the first kind, how long it stays as it is
 var array<HazeIs> Haze; var array<LeakIs> Leak;
-var transient bool bAir;
+var transient bool bAir; var float Spark;
 var transient Light Near[10]; var transient float Find; // the steady lamps that give most light where the player is
 
 function Begin()
@@ -38,6 +38,7 @@ function Stir(float Delta)
 {
 	local int I, K;
 	if (!bAir) Air();
+	Sway(); Spark -= Delta; if (Spark <= 0) Arc();
 	Find -= Delta; if (Find <= 0) { Find = 0.5; Lamps(); }
 	for (I = 0; I < Array_Size(Wane); I++)
 	{
@@ -67,6 +68,27 @@ function Short(Light L) // where the tube hangs
 	if (VSize(L.Location - Me.Location) > 1500) return;
 	if (Trace(P, N, L.Location + vect(0,0,90), L.Location, false) == None) P = L.Location;
 	S = Spawn(class'EnhancedSparks',,, P - vect(0,0,5), rot(0,0,0)); S.Fly(); Watch(S);
+}
+// Cables that were torn off: they swing a little, and now and then there is a spark at the end of one
+function Sway()
+{
+	local int I, K; local rotator R; local float T;
+	for (I = 0; I < Array_Size(Tip); I++)
+	{
+		K = Tip[I].Of; if (Piece[K].bHidden) continue;
+		T = Level.TimeSeconds * (1.5 + 0.13 * (I % 5)) + I * 1.7;
+		R.Pitch = 420 * Sin(T) * (0.6 + 0.4 * Sin(T * 0.13)); R.Roll = 330 * Sin(T * 0.83 + 1);
+		Piece[K].SetRotation(R);
+	}
+}
+function Arc()
+{
+	local int I, K; local EnhancedSparks S;
+	Spark = 0.7 + 3 * FRand();
+	if (Array_Size(Tip) == 0) return;
+	I = Rand(Array_Size(Tip)); K = Tip[I].Of;
+	if (Piece[K].bHidden || VSize(Tip[I].P - Me.Location) > 1500) return;
+	S = Spawn(class'EnhancedSparks',,, Piece[K].Location + ((Tip[I].P - A[K].P) >> Piece[K].Rotation), rot(0,0,0)); S.Fly(); Watch(S);
 }
 function Lamps()
 {

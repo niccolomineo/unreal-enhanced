@@ -1,6 +1,6 @@
 // What the mod does to a level: shows its own models in place of the old surfaces, throws shadows, lets things break and be carried. Started as a mutator it hands over to the one that knows the level; where there is none, all stays as it is
 class Enhanced extends Mutator;
-struct ThingIs { var int Of; var float Health; var int Hole; var vector P, E; var int First, Count; var bool bLight; var string Under; var vector U; }; // Of: 0 wood, 1 clay, 2 staves, 3 stone. First, Count: of Q. bLight: one can carry it. Under, U: what makes the ground as light as it is without it
+struct ThingIs { var int Of; var float Health; var int Hole; var vector P, E; var int First, Count; var bool bLight; var string Under; var vector U; }; // Of: 0 wood, 1 clay, 2 staves, 3 stone, 4 metal, 5 the same with something in it that is under pressure: these two do not break. First, Count: of Q. bLight: one can carry it. Under, U: what makes the ground as light as it is without it
 struct PartIs { var string N; var vector P; var rotator R; var vector H; var bool bRooted, bWood; };
 struct BoleIs { var vector P; var float R, H; var int T; }; // trees, posts, round huts: one cannot walk through them
 struct BlockIs { var vector P, E; var int Yaw, T; }; // solid with flat sides: floors, steps, rails. E: half its size
@@ -72,6 +72,7 @@ function PostBeginPlay()
 		if (Left(A[I].N, 5) != "Grass" && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 4) != "Card") M.Sprite = Texture(DynamicLoadObject(Art $ ".L" $ A[I].N, class'Texture', true));
 		if (M.Mesh == None) Log("ENHANCED missing " $ A[I].N);
 		M.Mod = self; M.Thing = A[I].T; M.Which = I;
+		if (Left(A[I].N, 5) == "Shade") { M.Style = STY_Modulated; M.ScaleGlow = 1; }
 		M.VisibilityRadius = Far(I); if (A[I].G.X > 0) M.Shine(A[I].G);
 		if ((Left(A[I].N, 4) == "Card" || Left(A[I].N, 4) == "Gras") && Greens < ArrayCount(Green)) Green[Greens++] = I;
 		if (M.Thing > 0) M.Harden();
@@ -261,6 +262,7 @@ function Uncover(int I)
 	if (Bare[I] == 1) return;
 	Bare[I] = 1;
 	if (T[I].Under == "") return;
+	for (K = 0; K < Models; K++) if (A[K].N == T[I].Under) { Away[K] = 1; Piece[K].bHidden = true; return; }
 	Shape = Mesh(DynamicLoadObject(Art $ "." $ T[I].Under $ "a", class'Mesh'));
 	for (K = 0; K < 2; K++) { M = Spawn(class'EnhancedMesh',,, T[I].U, rot(0,0,0)); M.Mesh = Shape; M.Style = STY_Modulated; M.ScaleGlow = 1; M.Mod = self; M.VisibilityRadius = 1400; }
 }
@@ -397,7 +399,7 @@ function Spread()
 		}
 		if (!bIn || VSize((Box[I].Min + Box[I].Max) * 0.5 - Me.Location) > 3000) continue;
 		S = Left(A[I].N, 4);
-		if (S == "Gras") continue;
+		if (S == "Gras" || S == "Shad") continue;
 		if (Glow[N].Of != I + 1)
 		{
 			bGround = S == "Rock" || S == "Hous" || S == "Wall" || S == "Hull" || S == "Move";
@@ -484,6 +486,12 @@ function Harm(int I, float Damage, vector At, vector Momentum, name Kind, Pawn B
 {
 	local vector Push;
 	if (Broken[I] == 1) return;
+	if (T[I].Of > 3)
+	{
+		Wake(I).PhysicsData.Impulse(Normal(Momentum) * FMin(VSize(Momentum) * 0.05, 250), At);
+		if (T[I].Of == 5 && Health[I] > 0) { Health[I] -= Damage; if (Health[I] <= 0) Wake(I).Burst(At); }
+		return;
+	}
 	if (T[I].Of == 3 && Kind != 'Exploded' && Damage < 60) return; // bullets do nothing to a wall
 	Health[I] -= Damage;
 	if (Health[I] > 0) { if (T[I].bLight && VSize(Momentum) > 10) Wake(I).PhysicsData.Impulse(Normal(Momentum) * FMin(VSize(Momentum) * 0.05, 250), At); return; }
@@ -582,11 +590,12 @@ function EnhancedProp Wake(int I) // it moves from now on, and so does what stan
 	Loosen(I);
 	return C;
 }
+function bool Airy(int I) { switch (Left(A[I].N, 4)) { case "Leaf": case "Card": case "Gras": case "Shad": case "Cord": case "Hang": return true; } return false; } // nothing lies on these
 function Firm(vector P, float R) // the models around there become solid for what flies or falls: the map knows no shelf and no loft
 {
 	local int I;
 	for (I = 0; I < Models; I++)
-		if (Box[I].Min.X < P.X + R && Box[I].Max.X > P.X - R && Box[I].Min.Y < P.Y + R && Box[I].Max.Y > P.Y - R && Box[I].Min.Z < P.Z + R && Box[I].Max.Z > P.Z - R && Away[I] != 1 && (A[I].T == 0 && Away[I] != 2 || Piece[I].bCollideActors) && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 4) != "Card" && Left(A[I].N, 5) != "Grass")
+		if (Box[I].Min.X < P.X + R && Box[I].Max.X > P.X - R && Box[I].Min.Y < P.Y + R && Box[I].Max.Y > P.Y - R && Box[I].Min.Z < P.Z + R && Box[I].Max.Z > P.Z - R && Away[I] != 1 && (A[I].T == 0 && Away[I] != 2 || Piece[I].bCollideActors) && !Airy(I))
 			Piece[I].Firm();
 }
 // The map's floor, on which things come to rest, is up to eight units off the ground one sees. This is how far to move the picture of something so that it lies on that. E: half its size. Near: the models around Known, kept from one call to the next
@@ -597,7 +606,7 @@ function float Settle(vector P, rotator R, vector E, out vector Known, out int N
 	{
 		Known = P;
 		for (I = 0; I < Models && N < ArrayCount(Near); I++)
-			if (A[I].T == 0 && Box[I].Min.X < P.X + 64 && Box[I].Max.X > P.X - 64 && Box[I].Min.Y < P.Y + 64 && Box[I].Max.Y > P.Y - 64 && Box[I].Min.Z < P.Z + 64 && Box[I].Max.Z > P.Z - 100 && Away[I] != 1 && Away[I] != 2 && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 4) != "Card" && Left(A[I].N, 5) != "Grass")
+			if (A[I].T == 0 && Box[I].Min.X < P.X + 64 && Box[I].Max.X > P.X - 64 && Box[I].Min.Y < P.Y + 64 && Box[I].Max.Y > P.Y - 64 && Box[I].Min.Z < P.Z + 64 && Box[I].Max.Z > P.Z - 100 && Away[I] != 1 && Away[I] != 2 && !Airy(I))
 				Near[N++] = I + 1;
 		while (N < ArrayCount(Near)) Near[N++] = 0;
 	}
