@@ -166,51 +166,15 @@ print(len(things), 'things', len(parts), 'parts', len(boles), 'posts and trees',
 row = 'A(%d)=(N="%s",P=(X=%g,Y=%g,Z=%g),T=%d%s,Lo=(X=%s,Y=%s,Z=%s),Hi=(X=%s,Y=%s,Z=%s))'
 open(src+'Classes/EnhancedArt.uc', 'w').write('// The models of the mod and their light\nclass EnhancedArt extends Object;\n' + '\n'.join(execs) + '\n')
 open(code+'EnhancedPlaces.uc', 'w').write('''// Written by mod.py: what stands where in NyLeve's Falls, and which textures of the game it takes the place of
-class EnhancedPlaces extends Mutator;
-struct ThingIs { var int Of; var float Health; var int Hole; var vector P, E; var int First, Count; var bool bLight; var string Under; var vector U; }; // Of: 0 wood, 1 clay, 2 staves, 3 stone. First, Count: of Q. bLight: one can carry it. Under, U: what makes the ground as light as it is without it
-struct PartIs { var string N; var vector P; var rotator R; var vector H; var bool bRooted, bWood; };
-struct BoleIs { var vector P; var float R, H; var int T; }; // trees, posts, round huts: one cannot walk through them
-struct BlockIs { var vector P, E; var int Yaw, T; }; // solid with flat sides: floors, steps, rails. E: half its size
-struct HingeIs { var int T, On; var vector P, X; var float Far; }; // what opens: turns around X in P by so much. On: what it hangs on, 0 = nothing that breaks
-struct HoleIs { var vector P, Out; var float Half, Tall, Deep; var int T; }; // where a wall can give way: from its inner face on the floor outwards
-struct FireIs { var int Kind; var vector P; }; // 0 smoke from a pipe, 1 a kiln, 2 a hearth, 3 what has nearly gone out
-struct LitIs { var vector P; var int X, Y, Z, First; }; // cubes of 64, three letters each, for red, green and blue: how light it is there. First: of Row, one for each line along X
-var FireIs Fire[%(fires)d];
-var LitIs Lit[%(lits)d];
-var string Row[%(lines)d];
-var byte Bare[%(things)d]; // the ground under it has been made lighter
-var ThingIs T[%(things)d];
-var PartIs Q[%(parts)d];
-var BoleIs B[%(boles)d];
-var HoleIs H[%(holes)d];
-var BlockIs Slab[%(blocks)d];
-var HingeIs Hinge[%(hinges)d];
-var int Inner[%(near)d]; // of A: only to be seen from near
-var string Seen[%(sets)d], Column[%(columns)d]; // what is in sight from each cube of the level
-var vector Corner;
-var int Cube, Wide, High;
-// As the game goes on
-var EnhancedMesh Piece[%(pieces)d];
-var BoundingBox Box[%(pieces)d];
-var byte Away[%(pieces)d];      // 1 = broken, or a gap in a wall that still stands: never shown. 2 = moves about: always shown
-var float Health[%(things)d];
-var byte Broken[%(things)d];
-var vector Now[%(things)d]; var rotator Turn[%(things)d]; // where it is, and how it lies
-struct Place { var string N; var vector P; var int T; var vector G, Lo, Hi; }; // T: which thing it is part of, counted from 1. G: how much of its picture's red, green and blue it shows where it stands; none = all. Lo, Hi: how far it reaches; the engine's own answer counts specks in the air
-var Place A[%(pieces)d];
-struct Which { var string From; var name N; }; // package and name: other packages have textures of the same name
-var Which Hide[%(hide)d], Deep[%(deep)d];
-var Texture Hidden[%(hide)d], Deeper[%(deep)d], Detail[%(deep)d], Macro[%(deep)d]; // found in the game, and what those had before
-var vector Sun; // where it is
-var vector Crown[%(crowns)d]; // of the trees one can walk up to
-var int Twice; // the first so many of Deep are their own macro texture, the others get our grain
+class EnhancedPlaces extends Enhanced;
 defaultproperties
 {
+	Art="EnhancedArt"
 	Twice=%(twice)d
 	Sun=(X=%(x)g,Y=%(y)g,Z=%(z)g)
 %(rows)s
 }
-''' % dict(pieces=len(pieces), hide=len(hide), deep=len(deep), twice=len(twice), x=sun[0], y=sun[1], z=sun[2], things=len(things), parts=len(parts), boles=len(boles), holes=len(holes), blocks=len(blocks), hinges=len(hinges), near=len(near_only), crowns=len(crowns), fires=len(fires), lits=len(lit_at), lines=len(rows), sets=len(sets) + 1, columns=len(columns), rows='\n'.join(
+''' % dict(twice=len(twice), x=sun[0], y=sun[1], z=sun[2], rows='\n'.join(
 	['\tCorner=' + V(grid[:3]), '\tCube=%d' % grid[3], '\tWide=%d' % grid[4], '\tHigh=%d' % grid[6]] + ['\tSeen(%d)="%s"' % (n, t) for t, n in sets.items()] + ['\tColumn(%d)="%s"' % c for c in enumerate(columns)] + ['\tRow(%d)="%s"' % c for c in enumerate(rows)] + ['\t%s(%d)=%s' % (w, i, x) for w, l in (('T', things), ('Q', parts), ('B', boles), ('H', holes), ('Slab', blocks), ('Hinge', hinges), ('Inner', near_only), ('Crown', crowns), ('Fire', fires), ('Lit', lit_at)) for i, x in enumerate(l)] +
 	['\t' + row % (i, p[0], *p[1], part_of.get(p[0], 0), ',G=' + V([1/f for f in gain[p[0]]]) if p[0] in gain else '', *box.get(p[0], [0]*6)) for i, p in enumerate(pieces)] + ['\t%s(%d)=(From="%s.",N=%s)' % (w, i, *h.split('.')) for w, l in (('Hide', hide), ('Deep', deep)) for i, h in enumerate(l)])))
 print(len(pieces), 'models', len(packages), 'packages', len(execs), 'commands')

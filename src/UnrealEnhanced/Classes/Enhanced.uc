@@ -1,5 +1,40 @@
-// What the mod does to NyLeve's Falls. Every other level stays as it is
-class Enhanced extends EnhancedPlaces;
+// What the mod does to a level: shows its own models in place of the old surfaces, throws shadows, lets things break and be carried. Started as a mutator it hands over to the one that knows the level; where there is none, all stays as it is
+class Enhanced extends Mutator;
+struct ThingIs { var int Of; var float Health; var int Hole; var vector P, E; var int First, Count; var bool bLight; var string Under; var vector U; }; // Of: 0 wood, 1 clay, 2 staves, 3 stone. First, Count: of Q. bLight: one can carry it. Under, U: what makes the ground as light as it is without it
+struct PartIs { var string N; var vector P; var rotator R; var vector H; var bool bRooted, bWood; };
+struct BoleIs { var vector P; var float R, H; var int T; }; // trees, posts, round huts: one cannot walk through them
+struct BlockIs { var vector P, E; var int Yaw, T; }; // solid with flat sides: floors, steps, rails. E: half its size
+struct HingeIs { var int T, On; var vector P, X; var float Far; }; // what opens: turns around X in P by so much. On: what it hangs on, 0 = nothing that breaks
+struct HoleIs { var vector P, Out; var float Half, Tall, Deep; var int T; }; // where a wall can give way: from its inner face on the floor outwards
+struct FireIs { var int Kind; var vector P; }; // as in EnhancedFire
+struct LitIs { var vector P; var int X, Y, Z, First; }; // cubes of 64, three letters each, for red, green and blue: how light it is there. First: of Row, one for each line along X
+struct Place { var string N; var vector P; var int T; var vector G, Lo, Hi; }; // T: which thing it is part of, counted from 1. G: how much of its picture's red, green and blue it shows where it stands; none = all. Lo, Hi: how far it reaches; the engine's own answer counts specks in the air
+struct Which { var string From; var name N; }; // package and name: other packages have textures of the same name
+// What a level has of all that: written by mod.py for NyLeve's Falls, by vortex.py for the Vortex Rikers
+var string Art; // the package its models are in
+var array<Place> A; var int Models;
+var array<ThingIs> T; var int Things;
+var array<PartIs> Q;
+var array<BoleIs> B;
+var array<HoleIs> H; var int Holes;
+var array<BlockIs> Slab;
+var array<HingeIs> Hinge;
+var array<FireIs> Fire;
+var array<LitIs> Lit; var array<string> Row;
+var array<int> Inner; // of A: only to be seen from near
+var array<string> Seen, Column; var vector Corner; var int Cube, Wide, High; // what is in sight from each cube of the level
+var array<Which> Hide, Deep; // textures of the game that our models stand in for, and those that they use
+var int Twice; // the first so many of Deep are their own macro texture, the others get our grain
+var vector Sun; // where it is
+var array<vector> Crown; var int Crowns; // of the trees one can walk up to
+// As the game goes on
+var array<EnhancedMesh> Piece;
+var array<BoundingBox> Box;
+var array<byte> Away;      // 1 = broken, or a gap in a wall that still stands: never shown. 2 = moves about: always shown
+var array<float> Health;
+var array<byte> Broken, Bare; // Bare: the ground under it has been made lighter
+var array<vector> Now; var array<rotator> Turn; // where it is, and how it lies
+var transient array<Texture> Hidden, Deeper, Detail, Macro; // found in the game, and what those had before
 var float Wait;
 var int Weak;
 var bool bAll;              // and all is in sight
@@ -17,9 +52,8 @@ var transient EnhancedShadow Laid[2]; // of things that do not stand any more wh
 var transient bool bBurns;
 var transient Mesh Close[16], Distant[16]; // of each creature
 var transient Actor Fresh[64]; var transient int News; // creatures that came into the level just now
-var Mover Ride[32]; var int Rides[32], Riders; // doors and lifts, and the models that go with them
-var EnhancedWater Water;
-var EnhancedWild Wild; var EnhancedSound Ears;
+var array<Mover> Ride; var array<int> Rides; var int Riders; // doors and lifts, and the models that go with them
+var EnhancedSound Ears;
 var int Green[1200], Greens; // of Piece: leaves and grass
 var transient EnhancedPeek Peek; // what shows what is behind such a hole
 var EnhancedPane Pane[32]; // two for each such hole
@@ -28,12 +62,14 @@ function PostBeginPlay()
 {
 	local EnhancedMesh M; local Actor O; local int I, N; local Mover W; local EnhancedSlab S; local EnhancedHinge Q; local EnhancedGrab G;
 	Super.PostBeginPlay();
-	if (Level.Outer.Name != 'NyLeve') { Destroy(); return; }
-	for (I = 0; I < ArrayCount(A); I++)
+	if (Class == class'Enhanced') { switch (Level.Outer.Name) { case 'NyLeve': Spawn(class'EnhancedNyLeve'); break; case 'Vortex2': Spawn(class'EnhancedRikers'); break; } Destroy(); return; }
+	Models = Array_Size(A); Things = Array_Size(T); Holes = Array_Size(H); Crowns = Array_Size(Crown);
+	Array_Size(Piece, Models); Array_Size(Box, Models); Array_Size(Away, Models); Array_Size(Health, Things); Array_Size(Broken, Things); Array_Size(Bare, Things); Array_Size(Now, Things); Array_Size(Turn, Things);
+	for (I = 0; I < Models; I++)
 	{
 		M = Spawn(class'EnhancedMesh',,, A[I].P, rot(0,0,0));
-		M.Mesh = Mesh(DynamicLoadObject("EnhancedArt." $ A[I].N $ "a", class'Mesh'));
-		if (Left(A[I].N, 5) != "Grass" && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 4) != "Card") M.Sprite = Texture(DynamicLoadObject("EnhancedArt.L" $ A[I].N, class'Texture'));
+		M.Mesh = Mesh(DynamicLoadObject(Art $ "." $ A[I].N $ "a", class'Mesh'));
+		if (Left(A[I].N, 5) != "Grass" && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 4) != "Card") M.Sprite = Texture(DynamicLoadObject(Art $ ".L" $ A[I].N, class'Texture', true));
 		if (M.Mesh == None) Log("ENHANCED missing " $ A[I].N);
 		M.Mod = self; M.Thing = A[I].T; M.Which = I;
 		M.VisibilityRadius = Far(I); if (A[I].G.X > 0) M.Shine(A[I].G);
@@ -43,27 +79,28 @@ function PostBeginPlay()
 		Piece[I] = M; Box[I].Min = A[I].Lo; Box[I].Max = A[I].Hi; if (A[I].Lo == A[I].Hi) Box[I] = M.GetBoundingBox(true);
 	}
 	foreach AllActors(class'Mover', W)
-		for (I = 0; I < ArrayCount(A); I++)
-			if (Left(A[I].N, 5) == "Mover" && A[I].N ~= string(W.Name)) { W.bHidden = true; Away[I] = 2; Ride[Riders] = W; Rides[Riders++] = I; }
-	for (I = 0; I < ArrayCount(T); I++) { Health[I] = T[I].Health; Now[I] = T[I].P; }
+		for (I = 0; I < Models; I++)
+			if (Left(A[I].N, 5) == "Mover" && (A[I].N ~= string(W.Name) || Left(A[I].N, Len(string(W.Name)) + 1) ~= (W.Name $ "Z"))) { W.bHidden = true; Away[I] = 2; Ride[Riders] = W; Rides[Riders++] = I; }
+	for (I = 0; I < Things; I++) { Health[I] = T[I].Health; Now[I] = T[I].P; }
 	G = Spawn(class'EnhancedGrab'); G.Mod = self; G.AddSelfToGame();
-	for (I = 0; I < ArrayCount(H) * 2; I++) // walls are felt on both sides
+	for (I = 0; I < Holes * 2; I++) // walls are felt on both sides
 	{
 		M = Spawn(class'EnhancedMesh',,, H[I / 2].P + H[I / 2].Out * (-6 + (I % 2) * (H[I / 2].Deep + 12)) + vect(0,0,45), rot(0,0,0));
 		M.DrawType = DT_None; M.Mod = self; M.Thing = H[I / 2].T; M.SetCollisionSize(12, 45); M.bProjTarget = true; M.bBlockZeroExtentTraces = false; M.SetCollision(true, false, false); // explosions only hurt targets; shots must pass it and hit the wall itself
 	}
-	for (I = 0; I < ArrayCount(B); I++)
+	for (I = 0; I < Array_Size(B); I++)
 		if (B[I].T == 0) { O = Spawn(class'EnhancedPost',,, B[I].P + vect(0,0,0.5) * B[I].H, rot(0,0,0)); O.SetCollisionSize(B[I].R, B[I].H * 0.5); } // those of things that break have their own
-	for (I = 0; I < ArrayCount(Slab); I++) { S = Spawn(class'EnhancedSlab',,, Slab[I].P, rot(0,1,0) * Slab[I].Yaw); S.Fit(Slab[I].E); }
-	for (I = 0; I < ArrayCount(Hinge); I++) { Q = Spawn(class'EnhancedHinge'); Q.Set(self, I); if (Q.bLid) Q.Chest = N++; }
+	for (I = 0; I < Array_Size(Slab); I++) { S = Spawn(class'EnhancedSlab',,, Slab[I].P, rot(0,1,0) * Slab[I].Yaw); S.Fit(Slab[I].E); }
+	for (I = 0; I < Array_Size(Hinge); I++) { Q = Spawn(class'EnhancedHinge'); Q.Set(self, I); if (Q.bLid) Q.Chest = N++; }
 	Clear();
-	foreach AllActors(class'Actor', O)
-		if (O.bStatic && O.Mesh != None) switch (O.Mesh.Name) { case 'Tree5M': case 'Tree7M': case 'Plant3M': case 'Plant4M': case 'Plant5M': case 'Plant6M': case 'Plant7M': case 'SeaWeedM': O.bHidden = true; }
-	Water = Spawn(class'EnhancedWater');
-	Wild = Spawn(class'EnhancedWild'); Wild.Mod = self;
-	Ears = Spawn(class'EnhancedSound'); Ears.Mod = self; Ears.Start();
+	Ears = Spawn(class'EnhancedSound'); Ears.Mod = self;
+	Begin();
+	Ears.Start();
 	Dress();
 }
+function Begin(); // what only this level has
+function Stir(float Delta); // the same, every moment
+function Sighted(); // the same, when something else is in sight
 function float Far(int I) // from where on nobody would notice it
 {
 	local string S; S = Left(A[I].N, 4);
@@ -96,12 +133,12 @@ function Tick(float Delta)
 	Wait -= Delta;
 	if (Wait <= 0) { Wait = 0.5; Shade(); Ground(); Apart(); Lighten(); }
 	Stamp -= Delta; if (Stamp <= 0) { Stamp = 0.1; Trample(); }
-	if (!bBurns && Water.bOn) Burn();
+	if (!bBurns) Burn();
 	Pass(Delta);
 	Shine(Delta);
 	for (I = 0; I < News; I++) Flesh(Fresh[I]);
 	News = 0;
-	Water.Flow(Me, Delta);
+	Stir(Delta);
 }
 
 function Follow()
@@ -124,7 +161,7 @@ function int SetAt(vector P) // which of Seen; 0 = not known
 	local int X, Y, Z; local string S;
 	P = (P - Corner) / Cube;
 	X = int(P.X); Y = int(P.Y); Z = int(P.Z);
-	if (X < 0 || X >= Wide || Y < 0 || Z < 0 || Z >= High || X + Y * Wide >= ArrayCount(Column)) return 0;
+	if (X < 0 || X >= Wide || Y < 0 || Z < 0 || Z >= High || X + Y * Wide >= Array_Size(Column)) return 0;
 	S = Column[X + Y * Wide];
 	return Digit(S, Z * 3) + Digit(S, Z * 3 + 1) * 32 + Digit(S, Z * 3 + 2) * 1024;
 }
@@ -137,26 +174,26 @@ function Look()
 	if (N == Here || N == 0 && Here > 0 && !bAll) return; // not known: as it was a moment ago
 	Here = N;
 	S[0] = Seen[N]; Sets = 1;
-	for (I = 0; I < ArrayCount(H) && Sets < 5; I++) // through a hole in a wall one sees what is seen from both its sides
+	for (I = 0; I < Holes && Sets < 5; I++) // through a hole in a wall one sees what is seen from both its sides
 		if (Broken[H[I].T - 1] == 1 && VSize(E - H[I].P) < 1500)
 		{
 			N = SetAt(H[I].P + H[I].Out * -60 + vect(0,0,60)); if (N > 0) S[Sets++] = Seen[N];
 			N = SetAt(H[I].P + H[I].Out * (H[I].Deep + 60) + vect(0,0,60)); if (N > 0) S[Sets++] = Seen[N];
 		}
-	for (I = 0; I < ArrayCount(A); I++)
+	for (I = 0; I < Models; I++)
 	{
 		if (I % 5 == 0) { if (!bKnown) Bits = 31; else { Bits = 0; for (M = 0; M < Sets; M++) Bits = Bits | Digit(S[M], K); } K++; }
 		bHide = (Bits & (1 << (I % 5))) == 0 && Away[I] != 2 || Away[I] == 1 || Away[I] == 3;
 		if (Piece[I].bHidden != bHide) Piece[I].bHidden = bHide;
 	}
-	Water.Sight(self);
+	Sighted();
 }
 
 // What is in a hut can only be seen from near, through its door: farther away nobody draws it
 function Apart()
 {
 	local int I, N; local float Far;
-	for (N = 0; N < ArrayCount(Inner); N++)
+	for (N = 0; N < Array_Size(Inner); N++)
 	{
 		I = Inner[N]; if (Away[I] == 1) continue;
 		Far = VSize((Box[I].Min + Box[I].Max) * 0.5 - Me.Location);
@@ -197,7 +234,7 @@ function Ground()
 {
 	local int I, K; local int Is[2]; local float D, Best[2]; local EnhancedShadow S; local EnhancedMesh M;
 	Best[0] = 600; Best[1] = 600;
-	for (I = 0; I < ArrayCount(T); I++)
+	for (I = 0; I < Things; I++)
 	{
 		if (!T[I].bLight || Broken[I] == 1 || Bare[I] == 0) continue;
 		D = VSize(Now[I] - Me.Location) / FMax(VSize(T[I].E), 8) * 16;
@@ -211,7 +248,7 @@ function Ground()
 		if (S != None) S.Destroy();
 		if (Is[K] == 0) continue;
 		M = None_();
-		for (I = 0; I < ArrayCount(A) && M == None; I++) if (A[I].T == Is[K] && Piece[I].Sprite != None) M = Piece[I];
+		for (I = 0; I < Models && M == None; I++) if (A[I].T == Is[K] && Piece[I].Sprite != None) M = Piece[I];
 		if (M == None) continue;
 		S = Spawn(class'EnhancedShadow', M); S.Mod = self; S.Size = VSize(T[Is[K] - 1].E) * 2.2; Laid[K] = S;
 	}
@@ -224,14 +261,14 @@ function Uncover(int I)
 	if (Bare[I] == 1) return;
 	Bare[I] = 1;
 	if (T[I].Under == "") return;
-	Shape = Mesh(DynamicLoadObject("EnhancedArt." $ T[I].Under $ "a", class'Mesh'));
+	Shape = Mesh(DynamicLoadObject(Art $ "." $ T[I].Under $ "a", class'Mesh'));
 	for (K = 0; K < 2; K++) { M = Spawn(class'EnhancedMesh',,, T[I].U, rot(0,0,0)); M.Mesh = Shape; M.Style = STY_Modulated; M.ScaleGlow = 1; M.Mod = self; M.VisibilityRadius = 1400; }
 }
 // How light it is there, in twelfths of a doubling for red, green and blue
 function bool Light(vector P, out vector L)
 {
 	local int I, K, N; local vector D; local string S;
-	for (I = 0; I < ArrayCount(Lit); I++)
+	for (I = 0; I < Array_Size(Lit); I++)
 	{
 		D = (P - Lit[I].P) / 64;
 		if (D.X < 0 || D.Y < 0 || D.Z < 0 || D.X >= Lit[I].X || D.Y >= Lit[I].Y) continue;
@@ -251,7 +288,7 @@ function int Around(vector P, vector Q, float R, out EnhancedMesh Near[16])
 {
 	local int I, N; local vector Low, High;
 	Low.X = FMin(P.X, Q.X) - R; Low.Y = FMin(P.Y, Q.Y) - R; Low.Z = FMin(P.Z, Q.Z) - R; High.X = FMax(P.X, Q.X) + R; High.Y = FMax(P.Y, Q.Y) + R; High.Z = FMax(P.Z, Q.Z) + R;
-	for (I = 0; I < ArrayCount(A) && N < 16; I++)
+	for (I = 0; I < Models && N < 16; I++)
 		if (Box[I].Max.X > Low.X && Box[I].Min.X < High.X && Box[I].Max.Y > Low.Y && Box[I].Min.Y < High.Y && Box[I].Max.Z > Low.Z && Box[I].Min.Z < High.Z && Away[I] != 1 && Piece[I].Sprite != None && (A[I].T > 0 || Left(A[I].N, 5) != "Plant"))
 			Near[N++] = Piece[I];
 	return N;
@@ -347,7 +384,7 @@ function Kindle()
 function Spread()
 {
 	local int I, K, N; local float R; local vector P, D; local string S; local Mesh Shape; local bool bIn, bGround;
-	for (I = 0; I < ArrayCount(A) && N < ArrayCount(Glow); I++)
+	for (I = 0; I < Models && N < ArrayCount(Glow); I++)
 	{
 		if (Piece[I].bHidden) continue;
 		bIn = false;
@@ -363,8 +400,8 @@ function Spread()
 		if (S == "Gras") continue;
 		if (Glow[N].Of != I + 1)
 		{
-			bGround = S == "Rock" || S == "Hous" || S == "Wall";
-			if (bGround) Shape = Mesh(DynamicLoadObject("EnhancedArt.G" $ A[I].N $ "a", class'Mesh', true)); else Shape = Piece[I].Mesh;
+			bGround = S == "Rock" || S == "Hous" || S == "Wall" || S == "Hull" || S == "Move";
+			if (bGround) Shape = Mesh(DynamicLoadObject(Art $ ".G" $ A[I].N $ "a", class'Mesh', true)); else Shape = Piece[I].Mesh;
 			bGround = bGround && Shape != None;
 			if (Shape == None) Shape = Piece[I].Mesh;
 			Glow[N].SetLocation(Piece[I].Location); Glow[N].Mesh = Shape; Glow[N].Of = I + 1;
@@ -427,7 +464,7 @@ function Trample()
 	foreach RadiusActors(class'Pawn', P, 3000, Me.Location)
 	{
 		if (Brute(P) == None && Skaarj(P) == None && Titan(P) == None || P.Health <= 0 || P.Physics != PHYS_Walking || VSize(P.Acceleration) < 20) continue;
-		for (I = 0; I < ArrayCount(T); I++)
+		for (I = 0; I < Things; I++)
 		{
 			if (Broken[I] == 1 || T[I].bLight || T[I].Of != 0 && T[I].Of != 2 || T[I].Hole >= 0) continue;
 			D = P.Location - T[I].P;
@@ -460,10 +497,10 @@ function Smash(int I, vector At, vector Push, Pawn By)
 	Loosen(I);
 	foreach AllActors(class'EnhancedProp', C) if (C.Thing == I) C.Destroy();
 	foreach AllActors(class'EnhancedHinge', J) { if (Hinge[J.Which].T == I + 1) Turned = J; else if (Hinge[J.Which].On == I + 1) Harm(Hinge[J.Which].T - 1, 1000, At, Push * 0.5, 'Exploded', By); }
-	for (K = 0; K < ArrayCount(A); K++)
+	for (K = 0; K < Models; K++)
 		if (A[K].T == I + 1) { Away[K] = 1; Piece[K].bHidden = true; Piece[K].Free(); }
 	if (T[I].Hole >= 0)
-		for (K = 0; K < ArrayCount(A); K++)
+		for (K = 0; K < Models; K++)
 			if (A[K].N == ("Wall" $ T[I].Hole)) { Away[K] = 1; Piece[K].bHidden = true; }
 			else if (A[K].N == ("Gap" $ T[I].Hole)) { Away[K] = 0; Piece[K].bHidden = false; }
 	if (T[I].Hole < 0) Uncover(I);
@@ -474,8 +511,8 @@ function Smash(int I, vector At, vector Push, Pawn By)
 		P = Spawn(class'EnhancedPart',,, At2, R2);
 		if (P == None) continue;
 		P.Mod = self;
-		Shape = Mesh(DynamicLoadObject("EnhancedArt." $ Q[K].N $ "a", class'Mesh')); P.Mesh = Shape;
-		P.Sprite = Texture(DynamicLoadObject("EnhancedArt.L" $ Q[K].N, class'Texture'));
+		Shape = Mesh(DynamicLoadObject(Art $ "." $ Q[K].N $ "a", class'Mesh')); P.Mesh = Shape;
+		P.Sprite = Texture(DynamicLoadObject(Art $ ".L" $ Q[K].N, class'Texture'));
 		P.bWood = Q[K].bWood; N++;
 		if (Q[K].bRooted) continue;
 		Out = Normal(At2 - At);
@@ -499,7 +536,7 @@ function Smash(int I, vector At, vector Push, Pawn By)
 	else if (T[I].Of == 1) Dust(Now[I], FMin(VSize(T[I].E), 30), 1, 1); else Dust(Now[I], FMin(VSize(T[I].E), 22), 2, 0.7);
 	Log("ENHANCED broke " $ I $ " into " $ N $ " parts");
 }
-function Burn() { local int I; bBurns = true; for (I = 0; I < ArrayCount(Fire); I++) Spawn(class'EnhancedFire',,, Fire[I].P, rot(0,0,0)).Start(Fire[I].Kind); }
+function Burn() { local int I; bBurns = true; for (I = 0; I < Array_Size(Fire); I++) Spawn(class'EnhancedFire',,, Fire[I].P, rot(0,0,0)).Start(Fire[I].Kind); }
 function Dust(vector P, float Size, int Of, float Amount) { local EnhancedDust D; D = Spawn(class'EnhancedDust',,, P, rot(0,0,0)); if (D != None) D.Burst(Size, Of, Amount); }
 // ---- what one can carry
 
@@ -508,7 +545,7 @@ function bool Take(Pawn P)
 {
 	local int I, Which; local float S, Best; local Decoration D, Is; local vector Eye, Way;
 	Eye = P.Location + vect(0,0,1) * P.EyeHeight; Way = vector(P.ViewRotation); Best = 1; Which = -1;
-	for (I = 0; I < ArrayCount(T); I++)
+	for (I = 0; I < Things; I++)
 		if (T[I].bLight && Broken[I] == 0) { S = Reach(Eye, Way, Now[I], VSize(T[I].E) * 0.7); if (S < Best) { Best = S; Which = I; } }
 	foreach RadiusActors(class'Decoration', D, 200, Eye)
 	{
@@ -548,7 +585,7 @@ function EnhancedProp Wake(int I) // it moves from now on, and so does what stan
 function Firm(vector P, float R) // the models around there become solid for what flies or falls: the map knows no shelf and no loft
 {
 	local int I;
-	for (I = 0; I < ArrayCount(A); I++)
+	for (I = 0; I < Models; I++)
 		if (Box[I].Min.X < P.X + R && Box[I].Max.X > P.X - R && Box[I].Min.Y < P.Y + R && Box[I].Max.Y > P.Y - R && Box[I].Min.Z < P.Z + R && Box[I].Max.Z > P.Z - R && Away[I] != 1 && (A[I].T == 0 && Away[I] != 2 || Piece[I].bCollideActors) && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 4) != "Card" && Left(A[I].N, 5) != "Grass")
 			Piece[I].Firm();
 }
@@ -559,7 +596,7 @@ function float Settle(vector P, rotator R, vector E, out vector Known, out int N
 	if (VSize(P - Known) > 60)
 	{
 		Known = P;
-		for (I = 0; I < ArrayCount(A) && N < ArrayCount(Near); I++)
+		for (I = 0; I < Models && N < ArrayCount(Near); I++)
 			if (A[I].T == 0 && Box[I].Min.X < P.X + 64 && Box[I].Max.X > P.X - 64 && Box[I].Min.Y < P.Y + 64 && Box[I].Max.Y > P.Y - 64 && Box[I].Min.Z < P.Z + 64 && Box[I].Max.Z > P.Z - 100 && Away[I] != 1 && Away[I] != 2 && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 4) != "Card" && Left(A[I].N, 5) != "Grass")
 				Near[N++] = I + 1;
 		while (N < ArrayCount(Near)) Near[N++] = 0;
@@ -577,7 +614,7 @@ function float Settle(vector P, rotator R, vector E, out vector Known, out int N
 function Loosen(int I) // ponytail: takes things as upright boxes, also those that lie on their side
 {
 	local int K; local vector D;
-	for (K = 0; K < ArrayCount(T); K++)
+	for (K = 0; K < Things; K++)
 	{
 		if (K == I || !T[K].bLight || Broken[K] == 1) continue;
 		D = Now[K] - Now[I];
@@ -628,7 +665,7 @@ function bool Beyond(int I, vector P, vector V, out vector Exit, out float Wait)
 function Pass(float Delta)
 {
 	local int I; local vector Mid, E; local Pawn P; local Projectile S; local float T;
-	for (I = 0; I < ArrayCount(H); I++)
+	for (I = 0; I < Holes; I++)
 	{
 		if (Broken[H[I].T - 1] == 0) continue;
 		if (Pane[I * 2] == None) Open(I);
@@ -674,13 +711,14 @@ function Dress()
 {
 	local Texture X; local int I, N;
 	bOn = true;
+	Array_Size(Hidden, Array_Size(Hide)); Array_Size(Deeper, Array_Size(Deep)); Array_Size(Detail, Array_Size(Deep)); Array_Size(Macro, Array_Size(Deep));
 	Texture'Crag'.DrawScale = 0.5;
 	foreach AllObjects(class'Texture', X)
 	{
 		if (Left(string(X), 15) ~= "EnhancedArt.Mix") { X.DetailTexture = Texture'Grit'; X.MacroTexture = Texture'Crag'; } // two grounds in one
-		for (I = 0; I < ArrayCount(Hide); I++)
+		for (I = 0; I < Array_Size(Hide); I++)
 			if (X.Name == Hide[I].N && Left(string(X), Len(Hide[I].From)) ~= Hide[I].From) { Hidden[I] = X; X.bInvisible = true; N++; }
-		for (I = 0; I < ArrayCount(Deep); I++)
+		for (I = 0; I < Array_Size(Deep); I++)
 			if (X.Name == Deep[I].N && Left(string(X), Len(Deep[I].From)) ~= Deep[I].From)
 			{
 				Deeper[I] = X; Detail[I] = X.DetailTexture; Macro[I] = X.MacroTexture;
@@ -688,7 +726,7 @@ function Dress()
 				if (I < Twice) X.MacroTexture = X; else X.MacroTexture = Texture'Crag';
 			}
 	}
-	Log("ENHANCED " $ ArrayCount(A) $ " models, " $ N $ " surfaces hidden");
+	Log("ENHANCED " $ Models $ " models, " $ N $ " surfaces hidden");
 }
 // The textures of the game stay in memory for the next level, also if that one is played without the mod
 event NotifyLevelChange()
@@ -696,8 +734,8 @@ event NotifyLevelChange()
 	local int I;
 	if (!bOn) return;
 	bOn = false;
-	for (I = 0; I < ArrayCount(Hide); I++) if (Hidden[I] != None) Hidden[I].bInvisible = false;
-	for (I = 0; I < ArrayCount(Deep); I++) if (Deeper[I] != None) { Deeper[I].DetailTexture = Detail[I]; Deeper[I].MacroTexture = Macro[I]; }
+	for (I = 0; I < Array_Size(Hide); I++) if (Hidden[I] != None) Hidden[I].bInvisible = false;
+	for (I = 0; I < Array_Size(Deep); I++) if (Deeper[I] != None) { Deeper[I].DetailTexture = Detail[I]; Deeper[I].MacroTexture = Macro[I]; }
 }
 defaultproperties
 {

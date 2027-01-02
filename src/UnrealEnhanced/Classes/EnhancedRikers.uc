@@ -1,0 +1,106 @@
+// What only the Vortex Rikers has: lamps that swell, flicker and get switched, fog around them, sparks and steam
+class EnhancedRikers extends EnhancedDecks;
+struct HazeIs { var vector P, C; var float Much; }; // where there is fog, of which colour
+struct LeakIs { var vector P, Way; };
+var array<Texture> Shown; var array<int> First, At; // pictures of the light on the models of Wane: where those of each begin, and which one it has now
+var array<Light> Lit_; var array<float> Until, Level_; // the lamp of each that flickers or is switched; for the first kind, how long it stays as it is
+var array<HazeIs> Haze; var array<LeakIs> Leak;
+var transient bool bAir;
+var transient Light Near[10]; var transient float Find; // the steady lamps that give most light where the player is
+
+function Begin()
+{
+	local int I, K, N; local Light O; local string S;
+	foreach AllActors(class'Light', O) // the engine's own fog looks wrong on models: ours takes its place
+		if (O.VolumeBrightness > 0) { Haze[I].P = O.Location; Haze[I].C = Hue(O.LightHue, O.LightSaturation); Haze[I].Much = O.VolumeBrightness / 128.0; O.VolumeBrightness = 0; I++; }
+	for (I = 0; I < Array_Size(Wane); I++)
+	{
+		First[I] = N; At[I] = -1; Until[I] = 0; Level_[I] = 1;
+		S = Art $ ".L" $ A[Wane[I].Of].N $ "_";
+		for (K = 0; K < Wane[I].Count; K++) Shown[N++] = Texture(DynamicLoadObject(S $ K, class'Texture'));
+		if (Wane[I].Kind > 0) foreach AllActors(class'Light', O) if (O.Name == Wane[I].By) Lit_[I] = O;
+	}
+}
+function vector Hue(float H, float S) // as the engine reads it
+{
+	local vector C;
+	if (H < 86) { C.X = (85 - H) / 85; C.Y = H / 85; } else if (H < 171) { C.Y = (170 - H) / 85; C.Z = (H - 85) / 85; } else { C.X = (H - 170) / 85; C.Z = (255 - H) / 84; }
+	return C + (vect(1,1,1) - C) * (S / 255);
+}
+function Air()
+{
+	local int I;
+	bAir = true;
+	for (I = 0; I < Array_Size(Haze); I++) Spawn(class'EnhancedHaze',,, Haze[I].P, rot(0,0,0)).Fill(Haze[I].C, FMin(0.08 + 0.3 * Haze[I].Much, 0.13));
+	for (I = 0; I < Array_Size(Leak); I++) Spawn(class'EnhancedSteam',,, Leak[I].P + Leak[I].Way * 3, rot(0,0,0)).Aim(Leak[I].Way);
+}
+function Stir(float Delta)
+{
+	local int I, K;
+	if (!bAir) Air();
+	Find -= Delta; if (Find <= 0) { Find = 0.5; Lamps(); }
+	for (I = 0; I < Array_Size(Wane); I++)
+	{
+		switch (Wane[I].Kind)
+		{
+			case 0: K = int((Level.TimeSeconds / Wane[I].Period - int(Level.TimeSeconds / Wane[I].Period)) * Wane[I].Count); break;
+			case 1: K = Flicker(I, Delta); break;
+			default: if (Lit_[I] == None) K = 0; else K = Clamp(float(Lit_[I].LightBrightness) / Max(Lit_[I].Default.LightBrightness, 1) * (Wane[I].Count - 1) + 0.5, 0, Wane[I].Count - 1);
+		}
+		if (K == At[I] || Piece[Wane[I].Of].bHidden) continue;
+		At[I] = K; Piece[Wane[I].Of].Sprite = Shown[First[I] + K];
+	}
+}
+// A broken tube: it burns for a while, then goes off and on a few times
+function int Flicker(int I, float Delta)
+{
+	local int K; local float Was;
+	for (K = 0; K < I; K++) if (Wane[K].By == Wane[I].By) { Level_[I] = Level_[K]; return Level_[I] * (Wane[I].Count - 1) + 0.5; } // as all that it shines on
+	Until[I] -= Delta; Was = Level_[I];
+	if (Until[I] <= 0) { if (Was > 0.8 && FRand() < 0.4) { Level_[I] = 1; Until[I] = 0.3 + 1.2 * FRand(); } else { Level_[I] = FRand(); if (Level_[I] < 0.35) Level_[I] = 0; else if (Level_[I] > 0.7) Level_[I] = 1; Until[I] = 0.03 + 0.09 * FRand(); } }
+	if (Was > 0.8 && Level_[I] == 0 && FRand() < 0.08 && Lit_[I] != None) Short(Lit_[I]);
+	return Level_[I] * (Wane[I].Count - 1) + 0.5;
+}
+function Short(Light L) // where the tube hangs
+{
+	local vector P, N; local EnhancedSparks S;
+	if (VSize(L.Location - Me.Location) > 1500) return;
+	if (Trace(P, N, L.Location + vect(0,0,90), L.Location, false) == None) P = L.Location;
+	S = Spawn(class'EnhancedSparks',,, P - vect(0,0,5), rot(0,0,0)); S.Fly(); Watch(S);
+}
+function Lamps()
+{
+	local Light L, None_; local int K, N; local float S, Best[10];
+	for (K = 0; K < 10; K++) Near[K] = None_; // ponytail: this compiler dies on a plain None
+	foreach RadiusActors(class'Light', L, 900, Me.Location)
+	{
+		if (L.LightType != LT_Steady || L.LightBrightness < 20) continue;
+		S = L.LightBrightness * (1 - VSize(L.Location - Me.Location) / (25 * (L.LightRadius + 1) + 300));
+		for (K = 0; K < 10; K++) if (S > Best[K]) { for (N = 9; N > K; N--) { Best[N] = Best[N - 1]; Near[N] = Near[N - 1]; } Best[K] = S; Near[K] = L; break; }
+	}
+}
+// Shadows fall away from the lamps around, but never along the floor
+function vector LightAt(Actor A)
+{
+	local int K; local vector D, W; local float R, F;
+	W = vect(0,0,-40);
+	for (K = 0; K < 10; K++)
+	{
+		if (Near[K] == None) break;
+		D = A.Location - Near[K].Location; R = 25 * (Near[K].LightRadius + 1); F = VSize(D); if (F >= R) continue;
+		W += D / FMax(F, 1) * Near[K].LightBrightness * Square(1 - F / R);
+	}
+	W.Z = FMin(W.Z, -Sqrt(W.X * W.X + W.Y * W.Y) * 1.1);
+	return Normal(W);
+}
+defaultproperties
+{
+	Leak(0)=(P=(X=-1104,Y=580,Z=192),Way=(Z=-1))
+	Leak(1)=(P=(X=-1104,Y=340,Z=192),Way=(Z=-1))
+	Leak(2)=(P=(X=-704,Y=-864,Z=-16),Way=(Z=-1))
+	Leak(3)=(P=(X=-720,Y=-480,Z=-48),Way=(Z=-1))
+	Leak(4)=(P=(X=-2157,Y=-1199,Z=352),Way=(Z=-1))
+	Leak(5)=(P=(X=-336,Y=-2016,Z=-64),Way=(Z=-1))
+	Leak(6)=(P=(X=1752,Y=32,Z=-200),Way=(X=-1))
+	Leak(7)=(P=(X=168,Y=-80,Z=-24),Way=(X=-0.7,Z=-0.7))
+}

@@ -5,7 +5,7 @@ function Tick(float Delta) { if (bGo) { B.Acceleration = D * -400; B.Velocity = 
 function Ask()
 {
 	local int I; local EnhancedSlab S; local EnhancedPost X; local Actor A;
-	for (I = 0; I < ArrayCount(E.A) && E.A[I].T != N + 1; I++); A = E.Piece[I];
+	for (I = 0; I < E.Models && E.A[I].T != N + 1; I++); A = E.Piece[I];
 	Log("TRIAL fence: brute " $ B.IsBlockedBy(A) $ " player " $ P.IsBlockedBy(A)); A.bWorldGeometry = false; Log("TRIAL fence that is no world: brute " $ B.IsBlockedBy(A) $ " player " $ P.IsBlockedBy(A)); A.bWorldGeometry = true;
 	foreach AllActors(class'EnhancedSlab', S) break; Log("TRIAL slab: brute " $ B.IsBlockedBy(S) $ " player " $ P.IsBlockedBy(S));
 	foreach AllActors(class'EnhancedPost', X) break; Log("TRIAL post: brute " $ B.IsBlockedBy(X) $ " player " $ P.IsBlockedBy(X));

@@ -22,7 +22,7 @@ Begin:
 	foreach AllActors(class'PlayerPawn', P) break;
 	P.bHidden = true; P.SetCollision(false, false, false); P.bCollideWorld = false; P.GotoState('CheatFlying'); P.ReducedDamageType = 'All';
 	List = Get("Of");
-	if (List == "") for (N = 0; N < ArrayCount(E.T); N++) if (E.T[N].Under != "") Log("TRIAL thing " $ N $ " of " $ E.T[N].Of $ " light " $ E.T[N].bLight $ " at " $ E.T[N].P $ " size " $ E.T[N].E);
+	if (List == "") for (N = 0; N < E.Things; N++) if (E.T[N].Under != "") Log("TRIAL thing " $ N $ " of " $ E.T[N].Of $ " light " $ E.T[N].bLight $ " at " $ E.T[N].P $ " size " $ E.T[N].E);
 	while (List != "")
 	{
 		N = int(List); K = InStr(List, ","); if (K < 0) List = ""; else List = Mid(List, K + 1);

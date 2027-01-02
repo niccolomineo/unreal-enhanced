@@ -11,7 +11,7 @@ function Set(Enhanced M, int I)
 {
 	local int K;
 	Mod = M; Which = I; bLid = Abs(M.Hinge[I].X.Z) < 0.5;
-	for (K = 0; K < ArrayCount(M.A) && Parts < ArrayCount(Part); K++) if (M.A[K].T == M.Hinge[I].T) { Part[Parts++] = K; Mid = (M.Box[K].Min + M.Box[K].Max) * 0.5; }
+	for (K = 0; K < M.Models && Parts < ArrayCount(Part); K++) if (M.A[K].T == M.Hinge[I].T) { Part[Parts++] = K; Mid = (M.Box[K].Min + M.Box[K].Max) * 0.5; }
 	Creak = Sound(DynamicLoadObject("DoorsAnc.wdstrt23", class'Sound', true)); Shut = Sound(DynamicLoadObject("DoorsAnc.wdend02", class'Sound', true));
 	SetLocation(Mid);
 }

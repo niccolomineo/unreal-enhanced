@@ -24,13 +24,13 @@ function Stand(vector At, int Yaw, int Who)
 }
 function Tick(float Delta)
 {
-	local Actor M; local GlowMesh G; local int I, N; local Actor B; local vector P; local string S; local Mesh Shape; local Pawn Nobody; local SolidMesh H; local vector Way;
+	local Mover W; local EnhancedSparks K; local Actor M; local GlowMesh G; local int I, N; local Actor B; local vector P; local string S; local Mesh Shape; local Pawn Nobody; local SolidMesh H; local vector Way;
 	if (V == None) { foreach AllActors(class'TestViews', V) break; return; }
 	if (V.Count == 0) return;
 	if (E == None) foreach AllActors(class'Enhanced', E) break;
 	if (!bReady)
 	{
-		bReady = true; foreach AllActors(class'Enhanced', E) { E.bLean = Get("Lean") == 1; E.bAll = Get("All") == 1; E.Test = Get("Test"); if (Get("Weak") != 0) E.Weak = Get("Weak"); E.Here = -1; } if (Get("Who") == 1) { Guest = Spawn(class'Nali',,, vect(5905,-7480,-1170), rot(0,16384,0)); Log("TRIAL guest " $ Guest $ " shadow " $ Guest.Shadow); } Kind = Get("Light"); Drop = Get("Drop");
+		bReady = true; foreach AllActors(class'Enhanced', E) { E.bLean = Get("Lean") == 1; E.bAll = Get("All") == 1; E.Test = Get("Test"); if (Get("Weak") != 0) E.Weak = Get("Weak"); E.Here = -1; if (Get("Only") > 0) for (I = 0; I < E.Models; I++) if ((E.Piece[I].Sprite == None || InStr(string(E.Piece[I].Sprite.Name), "_") > 0) != (Get("Only") == 2)) E.Away[I] = 1; } if (Get("Who") == 1) { Guest = Spawn(class'Nali',,, vect(5905,-7480,-1170), rot(0,16384,0)); Log("TRIAL guest " $ Guest $ " shadow " $ Guest.Shadow); } Kind = Get("Light"); Drop = Get("Drop");
 		S = Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Mesh"); // ?Copies=n?Mesh=name: so many copies of one model on the grass of the upper village, to see what many small things cost
 		if (S != "") { Shape = Mesh(DynamicLoadObject("EnhancedArt." $ S, class'Mesh')); N = Sqrt(Get("Copies")); for (I = 0; I < N * N; I++) { H = Spawn(class'SolidMesh',,, vect(5300,-8300,-1215) + vect(1,0,0) * (1000.0 / N * (I % N)) + vect(0,1,0) * (1000.0 / N * (I / N))); H.Mesh = Shape; H.SetCollision(false, false, false); H.bUnlit = true; H.ScaleGlow = 2; H.bHidden = false; } Log("TRIAL copies " $ N * N $ " of " $ Shape); }
 		S = Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Stand"); // ?Stand=x,y,z,yaw,who_...: somebody who stands there, to see how big things are (1 = somebody like the player, 0 = a Nali)
@@ -48,7 +48,7 @@ function Tick(float Delta)
 			B = Trace(P, Way, vect(5930,-7900,-1180), vect(5930,-7350,-1180), true, vect(17,17,39)); Log("TRIAL solid: someone walking stops at " $ P $ " on " $ B);
 			N = 0;
 		}
-		if (Kind == 7) { L = Spawn(class'LabLight',,, vect(5760,-7540,-1110)); L.bSpecialLit = false; L.LightRadius = 22; L.LightHue = 20; L.LightSaturation = 90; E.Watch(L); } // a lamp as the game has them: the mod must see to the rest
+		if (Kind == 7) { P = vect(5760,-7540,-1110); S = Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Lamp"); if (S != "") { P.X = V.Cut(S, ","); P.Y = V.Cut(S, ","); P.Z = V.Cut(S, ","); } L = Spawn(class'LabLight',,, P); L.bSpecialLit = false; L.LightRadius = 22; L.LightHue = 20; L.LightSaturation = 90; E.Watch(L); } // a lamp as the game has them: the mod must see to the rest
 		else if (Kind == 8) { L = Spawn(class'LabLight',,, vect(5760,-7540,-1110)); L.bSpecialLit = false; L.LightRadius = 16; E.Watch(L); }
 		else if (Kind >= 0)
 		{
@@ -69,6 +69,9 @@ function Tick(float Delta)
 	Ticks++;
 	if (Guest != None && Ticks % 150 == 0) { Log("TRIAL shadow " $ Guest.Shadow $ " at " $ Guest.Shadow.Location $ " attached " $ Projector(Guest.Shadow).bHasAttached $ " scale " $ Projector(Guest.Shadow).ProjectorScale $ " who at " $ Guest.Location $ " seen " $ Level.TimeSeconds - Guest.LastRenderedTime $ " on " $ Projector(Guest.Shadow).DecalActors[0]); }
 	if (Get("Walk") > 0 && V.Count == 4 && Ticks % 10 == 0) Log("TRIAL walks at " $ V.P.Location $ " zone " $ V.P.Region.ZoneNumber);
+	if (Get("Sparks") > 0 && Ticks % Get("Sparks") == 0) { S = Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Lamp"); P.X = V.Cut(S, ","); P.Y = V.Cut(S, ","); P.Z = V.Cut(S, ","); K = Spawn(class'EnhancedSparks',,, P); K.Fly(); E.Watch(K); } // a short circuit every so many pictures
+	if (Get("Open") > 0 && Ticks == Get("Open")) foreach AllActors(class'Mover', W) { W.Trigger(self, V.P); W.DoOpen(); } // every door and lift
+	if (Kind == 7 && Ticks == 200) { N = 0; for (I = 0; I < 32; I++) if (!E.Glow[I].bHidden) { N++; if (N < 6) Log("TRIAL glow " $ E.Glow[I].Mesh $ " " $ E.Glow[I].Style); } Log("TRIAL first " $ E.Shining[0] $ " " $ E.Shining[1] $ " me " $ E.Me $ " " $ E.Last $ " type " $ L.LightType $ " " $ L.LightBrightness $ " at " $ L.Location); Log("TRIAL lamp " $ L $ " " $ E.Lamp[0].Of $ " reach " $ E.Lamp[0].Reach() $ " glows " $ N); }
 	if (V.Count != Last)
 	{
 		Last = V.Count;
@@ -79,7 +82,7 @@ function Tick(float Delta)
 			V.P.bCollideWorld = true; V.P.SetLocation(E.H[I].P + E.H[I].Out * (E.H[I].Deep + 21) + vect(0,0,46));
 			V.P.Acceleration = E.H[I].Out * -100; Log("TRIAL walks from " $ V.P.Location); E.Pass(0.01);
 		}
-		if (Get("Open") == 1 && Last == 2) for (I = 0; I < ArrayCount(E.H); I++) E.Harm(E.H[I].T - 1, 1000, E.H[I].P + vect(0,0,45), E.H[I].Out * 1000, 'Exploded', V.P); // all the walls that can break
+		if (Get("Open") == 1 && Last == 2) for (I = 0; I < E.Holes; I++) E.Harm(E.H[I].T - 1, 1000, E.H[I].P + vect(0,0,45), E.H[I].Out * 1000, 'Exploded', V.P); // all the walls that can break
 		if (Get("Hit") > 0 && Last == 2)
 		{
 			P = V.P.Location + V.P.EyeHeight * vect(0,0,1);
@@ -97,7 +100,8 @@ function Tick(float Delta)
 		if (L != None) switch (Last) { case 1: P = vect(5740,-7560,-1060); break; case 2: P = vect(6130,-7560,-1060); break; case 3: P = vect(5930,-7860,-1080); break; default: P = vect(5930,-7500,-1020); }
 		if (L != None) L.SetLocation(P);
 		if (Kind == 8) { if (Last == 3) P = vect(6040,-7540,-1200); else if (Last == 4) P = vect(5650,-7420,-1215); else P = vect(0,0,0); L.SetLocation(P); } // a barrel, a fence
-		if (Kind == 7) { if (Last == 2) L.LightType = LT_None; else L.LightType = LT_Steady; if (Last == 4) L.SetLocation(vect(5990,-7420,-1150)); else L.SetLocation(vect(5840,-7440,-1140)); }
+		if (Kind == 7 && Level.Outer.Name != 'NyLeve') { S = Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Lamp"); P.X = V.Cut(S, ","); P.Y = V.Cut(S, ","); P.Z = V.Cut(S, ","); L.SetLocation(P); }
+		else if (Kind == 7) { if (Last == 2) L.LightType = LT_None; else L.LightType = LT_Steady; if (Last == 4) L.SetLocation(vect(5990,-7420,-1150)); else L.SetLocation(vect(5840,-7440,-1140)); }
 		if (Kind == 6) // 1 no lamp, 2 on the left, 3 on the right, 4 its light alone, 5 that with shadows, 6 as 3 with what was there dark
 		{
 			if (Last == 3) P = vect(6120,-7600,-1110); else P = vect(5760,-7540,-1110);

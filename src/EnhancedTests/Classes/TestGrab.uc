@@ -29,14 +29,14 @@ Begin:
 	foreach AllActors(class'PlayerPawn', P) break;
 	P.ReducedDamageType = 'All';
 	if (Get("Grab") ~= "Dust") // breaks a few of each kind before one's eyes
-	for (N = int(Get("From")); N < ArrayCount(E.T) && Count < 6; N++)
+	for (N = int(Get("From")); N < E.Things && Count < 6; N++)
 	{
 		K = E.T[N].Of; if (bSeen[K] > 1 || VSize(E.T[N].E) < 15 || !Near(E.T[N].P, 110 + E.T[N].E.X)) continue;
 		bSeen[K]++; Count++; Log("TRIAL breaks " $ N $ " of " $ K); Sleep(0.3); E.Harm(N, 1000, E.T[N].P, vector(P.ViewRotation) * 50, 'Exploded', P); Sleep(0.2); Shot(); Sleep(0.6); Shot(); Sleep(0.2);
 	}
 	if (Get("Grab") ~= "Save") // saves with something in hand and something else in the air, loads that and goes on
 	{
-		for (N = 0; N < ArrayCount(E.T); N++) if (E.T[N].bLight && E.T[N].E.Z > 9 && Near(E.T[N].P, 55 + E.T[N].E.X)) break;
+		for (N = 0; N < E.Things; N++) if (E.T[N].bLight && E.T[N].E.Z > 9 && Near(E.T[N].P, 55 + E.T[N].E.X)) break;
 		Sleep(0.3); P.Grab(); Sleep(0.5); K = 56; E.Wake(K).SetLocation(E.T[K].P + vect(0,0,60)); Log("TRIAL saves holding " $ P.CarriedDecoration $ " " $ N $ " at " $ (E.Now[N] - P.Location));
 		bSame = true; Log("TRIAL saving, creatures " $ Alive()); P.ConsoleCommand("SaveGame 9"); Sleep(0.3);
 		if (bSame) { P.ClientTravel("?load=9", TRAVEL_Absolute, false); Sleep(40); }
@@ -46,16 +46,16 @@ Begin:
 	}
 	if (Get("Grab") ~= "All")
 	{
-		for (N = 0; N < ArrayCount(E.T); N++) if (E.T[N].bLight) { E.Wake(N); K++; }
+		for (N = 0; N < E.Things; N++) if (E.T[N].bLight) { E.Wake(N); K++; }
 		Log("TRIAL let go of " $ K); K = 0;
 		Sleep(4); Log("TRIAL after 4 s still moving: " $ Out()); Sleep(4);
-		for (N = 0; N < ArrayCount(E.T); N++)
+		for (N = 0; N < E.Things; N++)
 			if (E.T[N].bLight && E.Broken[N] == 0 && VSize(E.Now[N] - E.T[N].P) > 6) { K++; if (K < 40) Log("TRIAL " $ N $ " of " $ E.T[N].Of $ " size " $ E.T[N].E $ " at " $ E.T[N].P $ " went " $ (E.Now[N] - E.T[N].P) $ " turned " $ E.Turn[N]); }
 			else if (E.Broken[N] == 1) Log("TRIAL broke " $ N $ " size " $ E.T[N].E);
 		Log("TRIAL moved " $ K $ ", still moving " $ Out());
 	}
 	if (Get("Grab") == "1")
-	for (N = 0; N < ArrayCount(E.T); N++)
+	for (N = 0; N < E.Things; N++)
 	{
 		if (!E.T[N].bLight) continue;
 		K = E.T[N].Of + 4 * int(E.T[N].E.Z < 9); if (bSeen[K] == 1) continue;
@@ -87,7 +87,7 @@ Begin:
 			Log("TRIAL   carried: " $ (P.CarriedDecoration != None) $ ", went " $ VSize(D.Location - Was)); Shot(); Sleep(0.1); P.Grab(); Sleep(1.5); Log("TRIAL   put down " $ (D.Location - Was) $ " " $ D.Physics);
 		}
 	}
-	for (N = 0; N < ArrayCount(E.T); N++) if (E.T[N].bLight && E.Broken[N] == 0 && E.Now[N] != E.T[N].P) S = S $ "," $ N $ ":" $ E.Now[N] $ ":" $ E.Turn[N];
+	for (N = 0; N < E.Things; N++) if (E.T[N].bLight && E.Broken[N] == 0 && E.Now[N] != E.T[N].P) S = S $ "," $ N $ ":" $ E.Now[N] $ ":" $ E.Turn[N];
 	for (N = 0; N * 180 < Len(S); N++) Log("TRIALEND" $ Mid(S, N * 180, 180));
 	Log("TRIAL grab done"); P.ConsoleCommand("exit");
 }

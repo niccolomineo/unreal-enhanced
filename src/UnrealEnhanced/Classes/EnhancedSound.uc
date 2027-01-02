@@ -1,6 +1,6 @@
 // What the level sounds like: an echo that fits where one stands, and birds, crickets, leaves, drops and creaking wood around
 class EnhancedSound extends Info;
-var Enhanced Mod; var PlayerPawn Me;
+var Enhanced Mod; var PlayerPawn Me; var EnhancedWild Wild;
 var EnhancedRoom Room[2]; var int Now, Ray; // the game looks at a zone's echo only when one gets there, so there are two to go back and forth between
 var float Wall[64]; var byte Made[64]; var vector Hit[64]; var bool bAll, bDull; // what is around: how far, and made of what; 0 = sky
 var float Open, Mean; var int Of, OldOf; // under how much sky, how far the walls are, and what most of them are made of
@@ -12,9 +12,9 @@ var ZoneInfo Water[8]; var int Waters;
 function Start()
 {
 	local int I; local ZoneInfo Z;
-	for (I = 0; I < ArrayCount(Mod.A) && Lawns < ArrayCount(Grass); I++) if (Left(Mod.A[I].N, 4) == "Gras") Grass[Lawns++] = I;
+	for (I = 0; I < Mod.Models && Lawns < ArrayCount(Grass); I++) if (Left(Mod.A[I].N, 4) == "Gras") Grass[Lawns++] = I;
 	foreach AllActors(class'ZoneInfo', Z) if (Z.bWaterZone && Waters < ArrayCount(Water)) Water[Waters++] = Z;
-	for (I = 0; I < 2; I++)
+	for (I = 0; I < 2 && Lawns > 0; I++)
 	{
 		Cricket[I] = Spawn(class'EnhancedVoice'); Cricket[I].Loop(Get("AmbOutside.Looping.cricket" $ (I + 1)), 2200, 0);
 		Leaves[I] = Spawn(class'EnhancedVoice'); Leaves[I].Loop(Sound'Rustle', 1500, 0);
@@ -38,14 +38,14 @@ function Tick(float Delta)
 	if (bDull) { bDull = false; for (I = 0; I < Waters; I++) Water[I].ViewFog = vect(0,0,0); }
 	for (I = 0; I < 4; I++) Measure();
 	if (!bAll) return;
-	Soon -= Delta; if (Soon <= 0) { Soon = 0.4; Choose(); Settle(); }
+	Soon -= Delta; if (Soon <= 0) { Soon = 0.4; Choose(); if (Lawns > 0) Settle(); }
 	Next -= Delta; if (Next <= 0) Happen();
 	for (I = 0; I < 2; I++) // crickets fall silent when someone comes near or shoots
 	{
-		if (Cricket[I].SoundVolume == 0 && Loud[I] == 0) continue;
+		if (Cricket[I] == None || Cricket[I].SoundVolume == 0 && Loud[I] == 0) continue;
 		F = Cricket[I].SoundVolume; if (F > Loud[I]) F = FMax(Loud[I], F - 300 * Delta); else if (FRand() < Delta * 8) F = FMin(Loud[I], F + 2); Cricket[I].SoundVolume = F;
 	}
-	for (I = 0; I < 2; I++) if (!Leaves[I].bHidden) Leaves[I].SoundVolume = 30 + 90 * FMax(0, Mod.Wild.Gust(Leaves[I].Location) - 0.3);
+	for (I = 0; I < 2; I++) if (Wild != None && !Leaves[I].bHidden) Leaves[I].SoundVolume = 30 + 90 * FMax(0, Wild.Gust(Leaves[I].Location) - 0.3);
 }
 function Dull() { local int I; if (bDull || !Me.HeadRegion.Zone.bWaterZone) return; bDull = true; for (I = 0; I < Waters; I++) Water[I].ViewFog = vect(0.3,0.3,0.3); }
 function Measure()
@@ -98,7 +98,7 @@ function Settle()
 	for (K = 0; K < 2; K++) // leaves: the two nearest trees
 	{
 		Best = 1000;
-		for (I = 0; I < ArrayCount(Mod.Crown); I++)
+		for (I = 0; I < Mod.Crowns; I++)
 		{
 			D = VSize(Mod.Crown[I] - Me.Location);
 			if (D < Best && (K == 0 || Mod.Crown[I] != Leaves[0].Location)) { Best = D; P = Mod.Crown[I]; }
@@ -123,8 +123,8 @@ function Happen()
 	I = Rand(64); P = Hit[I];
 	if (Of == 0)
 	{
-		if (Level.TimeSeconds < Hushed + 10) return;
-		for (N = 0; N < 20; N++) { P = Mod.Crown[Rand(ArrayCount(Mod.Crown))]; if (VSize(P - Me.Location) > 500 && VSize(P - Me.Location) < 3500) break; }
+		if (Level.TimeSeconds < Hushed + 10 || Mod.Crowns == 0) return;
+		for (N = 0; N < 20; N++) { P = Mod.Crown[Rand(Mod.Crowns)]; if (VSize(P - Me.Location) > 500 && VSize(P - Me.Location) < 3500) break; }
 		if (N == 20) return;
 		switch (Rand(9)) { case 0: S = "bird50"; break; case 1: S = "bird51"; break; case 2: S = "bird60"; break; case 3: S = "bird61"; break; case 4: S = "bird70"; break; case 5: S = "bird80"; break; case 6: S = "bird90"; break; case 7: S = "owl3"; break; default: S = "owl4"; }
 		Say("AmbOutside.OneShot." $ S, P, 0.45, 3200, 0.9 + 0.2 * FRand());

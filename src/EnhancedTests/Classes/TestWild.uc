@@ -7,14 +7,14 @@ function Tell(string S)
 	local NaliRabbit R; local Bird1 B; local int N, M, Run, Fast;
 	foreach AllActors(class'NaliRabbit', R) { if (Step == 2) Log("TRIAL " $ R $ " " $ R.Location); N++; if (R.IsInState('Evade')) Run++; }
 	foreach AllActors(class'Bird1', B) if (B.Tag == 'Resting') M++; else if (B.AirSpeed > B.Default.AirSpeed) Fast++;
-	Log("TRIAL " $ S $ ": rabbits " $ N $ " running " $ Run $ ", birds out of trees " $ M $ ", others in a hurry " $ Fast $ ", moved by the wind " $ E.Wild.Count);
+	Log("TRIAL " $ S $ ": rabbits " $ N $ " running " $ Run $ ", birds out of trees " $ M $ ", others in a hurry " $ Fast $ ", moved by the wind " $ EnhancedNyLeve(E).Wild.Count);
 }
 function Tick(float Delta)
 {
 	local NaliRabbit R; local vector C;
 	if (P == None) { foreach AllActors(class'PlayerPawn', P) break; foreach AllActors(class'Enhanced', E) break; return; }
 	if (E == None) { Wait -= Delta; if (Wait < -2 && Step == 0) { Step = 1; foreach AllActors(class'NaliRabbit', R) Log("TRIAL without the mod " $ R $ " " $ R.Location); P.ConsoleCommand("exit"); } return; }
-	if (E.Wild == None) return;
+	if (EnhancedNyLeve(E).Wild == None) return;
 	Wait -= Delta; if (Wait > 0) return;
 	switch (Step++)
 	{

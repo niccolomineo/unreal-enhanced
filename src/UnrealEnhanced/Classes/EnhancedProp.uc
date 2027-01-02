@@ -9,12 +9,12 @@ function Set(Enhanced M, int I)
 {
 	local int K; local PXC_BoxCollision Box; local vector E, D; local float F;
 	Mod = M; Thing = I; E = M.T[I].E;
-	for (K = 0; K < ArrayCount(M.A) && Parts < ArrayCount(Part); K++)
+	for (K = 0; K < M.Models && Parts < ArrayCount(Part); K++)
 		if (M.A[K].T == I + 1) { Part[Parts++] = K; M.Away[K] = 2; M.Piece[K].Free(); }
 	SetCollisionSize(FMax(E.X, E.Y), E.Z);
 	Box = PXC_BoxCollision(PX_RigidBodyData(PhysicsData).CollisionShape);
 	F = 1; // things stand closer than the boxes around them: these must not push each other away
-	for (K = 0; K < ArrayCount(M.T); K++)
+	for (K = 0; K < M.Things; K++)
 	{
 		D = M.Now[K] - Location;
 		if (K != I && M.T[K].bLight && M.Broken[K] == 0 && Abs(D.Z) < E.Z + M.T[K].E.Z - 0.5) F = FMin(F, FMax(Abs(D.X) / (E.X + M.T[K].E.X), Abs(D.Y) / (E.Y + M.T[K].E.Y)));

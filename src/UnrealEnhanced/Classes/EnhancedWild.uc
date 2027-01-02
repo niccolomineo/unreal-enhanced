@@ -98,7 +98,7 @@ function TakeFlight(vector At)
 	for (K = 0; K < 2; K++) // the nearest ones, those in view first
 	{
 		Best = 1e9; Which = -1;
-		for (I = 0; I < ArrayCount(Mod.Crown) && I < ArrayCount(Left); I++)
+		for (I = 0; I < Mod.Crowns && I < ArrayCount(Left); I++)
 		{
 			S = VSize(Mod.Crown[I] - At);
 			if (S > 2600 || Left[I] > 0 && Level.TimeSeconds < Left[I] + 90) continue;

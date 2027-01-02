@@ -26,7 +26,7 @@ NyLeve's Falls in version 227k, without the mod on the left and with it on the r
 
 1. Install Unreal from OldUnreal. Their [installers](https://github.com/OldUnreal/FullGameInstallers/releases) for Windows, macOS and Linux download the original game and bring it to version 227. On a Mac you also need the [game app](https://github.com/OldUnreal/Unreal-testing/releases) itself. Start the game once to see that it runs.
 2. Download the mod, `UnrealEnhanced.zip`, from this repository's releases page (it isn't there yet) and unpack it.
-3. Copy the five files in its `System` folder into the game's own `System` folder:
+3. Copy the six files in its `System` folder into the game's own `System` folder:
 
    | System | Where it is |
    | --- | --- |
@@ -38,7 +38,7 @@ NyLeve's Falls in version 227k, without the mod on the left and with it on the r
    - *Unreal Enhanced*: the whole game from the beginning. The mod stays on from level to level.
    - *Unreal Enhanced: NyLeve's Falls*: straight to the enhanced level.
 
-To remove the mod, delete the same five files: `EnhancedArt.u`, `EnhancedLake.u`, `EnhancedLife.u`, `UnrealEnhanced.u` and `UnrealEnhanced.int`. Games saved with the mod need it to load.
+To remove the mod, delete the same six files: `EnhancedArt.u`, `EnhancedLake.u`, `EnhancedLife.u`, `EnhancedVortex.u`, `UnrealEnhanced.u` and `UnrealEnhanced.int`. Games saved with the mod need it to load.
 
 It has only been tested on a Mac with Apple silicon, with version 227k.
 
@@ -128,8 +128,8 @@ git -C engine checkout a09dd007
 git -C engine apply "$PWD/exporter/surreal-engine.patch"
 cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release
 
-# what the tools need: Python with three packages, and the network that enlarges the skins
-python3 -m venv venv && venv/bin/pip install numpy scipy pillow
+# what the tools need: Python with four packages, and the network that enlarges the skins and textures
+python3 -m venv venv && venv/bin/pip install numpy scipy pillow shapely
 mkdir -p keep && curl -L -o keep/x4plus.pth https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth
 
 # the models and the packages

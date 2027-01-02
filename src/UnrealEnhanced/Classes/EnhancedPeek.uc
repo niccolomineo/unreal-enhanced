@@ -8,7 +8,7 @@ simulated event PreRender(Canvas C)
 	P = Mod.Me;
 	if (P.ViewTarget != None) return;
 	E = P.Location + vect(0,0,1) * P.EyeHeight;
-	for (I = 0; I < ArrayCount(Mod.H); I++)
+	for (I = 0; I < Mod.Holes; I++)
 	{
 		if (Mod.Broken[Mod.H[I].T - 1] == 0) continue;
 		M = Mod.H[I].P + Mod.H[I].Out * Mod.H[I].Deep * 0.5 + vect(0,0,0.5) * Mod.H[I].Tall;

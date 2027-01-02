@@ -1,4 +1,4 @@
 [Public]
 Object=(Name=Game.Game,Class=Class,MetaClass=UnrealShare.SinglePlayer,Description="Vortex2?Mutator=UnrealEnhanced.Enhanced;UnrealEnhanced.Cover;Unreal Enhanced")
 Object=(Name=Game.Game,Class=Class,MetaClass=UnrealShare.SinglePlayer,Description="NyLeve?Mutator=UnrealEnhanced.Enhanced;UnrealEnhanced.Cover;Unreal Enhanced: NyLeve's Falls")
-Object=(Name=UnrealEnhanced.Enhanced,Class=Class,MetaClass=Engine.Mutator,Description="Unreal Enhanced,New models and light and water for NyLeve's Falls")
+Object=(Name=UnrealEnhanced.Enhanced,Class=Class,MetaClass=Engine.Mutator,Description="Unreal Enhanced,New models, light and water for Vortex Rikers and NyLeve's Falls")

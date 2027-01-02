@@ -30,7 +30,7 @@ function Tick(float Delta)
 		if (Last == 2) for (I = 0; I < Get("Crowd"); I++) { N = Spawn(class'Nali',,, vect(5700,-7600,-1150) + vect(0,110,0) * (I % 3) + vect(130,0,0) * (I / 3), rot(0,16384,0)); Log("TRIAL crowd " $ N); }
 	}
 	if (Ticks == 60 && Get("Ask") > 0)
-		foreach AllActors(class'EnhancedMesh', Em) if (Em.Mesh != None && Em.Mesh.Name != '' && Em.Which < ArrayCount(Em.Mod.A) && Em.Mod.A[Em.Which].N == ("Rock" $ Get("Ask")))
+		foreach AllActors(class'EnhancedMesh', Em) if (Em.Mesh != None && Em.Mesh.Name != '' && Em.Which < Em.Mod.Models && Em.Mod.A[Em.Which].N == ("Rock" $ Get("Ask")))
 			Log("TRIAL ask " $ Em $ " " $ Em.Mesh $ " hidden " $ Em.bHidden $ " at " $ Em.Location $ " zone " $ Em.Region.ZoneNumber $ " drawn " $ Level.TimeSeconds - Em.LastRenderedTime $ " ago, box " $ Em.GetBoundingBox(true).Min $ " " $ Em.GetBoundingBox(true).Max $ " skin " $ Em.Sprite $ " style " $ Em.Style);
 	if (Ticks > 20 && Delta < 1) { Worst = FMax(Worst, Delta); Sum += Delta; Frames++; }
 	if (Last > 1 && Ticks % 40 == 30 && Get("Fight") == 1)
