@@ -1,11 +1,11 @@
-"""life.py [model...]: the creatures and bodies of the game with finer models and skins, for the package EnhancedLife. Without names: all. The bones found and the larger skins are kept in out/life"""
+"""life.py [model...]: the creatures and bodies of the game with finer models and skins, for the package EnhancedLife. Without names: all. The bones found and the larger skins are kept in keep/"""
 import os, sys, numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from PIL import Image, ImageFilter
 from scipy.ndimage import distance_transform_edt, gaussian_filter, zoom
 from upkg import Package
 import dxt, flesh, larger
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = HERE + '/src/EnhancedLife/'; KEEP = HERE + '/out/life/'; GAME = HERE + '/Unreal.app/Contents/Resources/System/UnrealShare.u'; NET = HERE + '/out/x4plus.pth' # see larger.py
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = HERE + '/src/EnhancedLife/'; KEEP = HERE + '/keep/'; GAME = HERE + '/Unreal.app/Contents/Resources/System/UnrealShare.u'; NET = HERE + '/keep/x4plus.pth' # see larger.py
 # model: (the picture of it to start from (None: the one with the least stretched skin), bones, times each face is divided in four, relief)
 ALL = {'Brute1': (2, 26, 2, .35), 'Nali1': (30, 30, 2, .35), 'Tentacle1': (141, 32, 3, .6), 'Manta1': (26, 24, 2, .4), 'Rabbit': (0, 12, 3, .2), 'Bird': (0, 8, 2, .1), 'AmbientFish': (0, 5, 2, .05), 'Firefly': (0, 4, 1, 0),
     'DeadMale1': (None, 26, 2, .2), 'DeadMale2': (None, 26, 2, .2), 'DeadMale3': (None, 26, 2, .2), 'Fem1Body': (None, 26, 2, .2)}

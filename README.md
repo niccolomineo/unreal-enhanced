@@ -126,7 +126,7 @@ cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release
 
 # what the tools need: Python with three packages, and the network that enlarges the skins
 python3 -m venv venv && venv/bin/pip install numpy scipy pillow
-mkdir -p out && curl -L -o out/x4plus.pth https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth
+mkdir -p keep && curl -L -o keep/x4plus.pth https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth
 
 # the models and the packages
 ENGINE=$PWD/engine GAME=/path/to/Unreal tools/all.sh
