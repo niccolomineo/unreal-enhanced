@@ -1,4 +1,4 @@
-# water.py: the lakes and the falls, from what exw.sh wrote: models and textures into src/EnhancedLake, what stands where into EnhancedLakes.uc
+# water.py: the lakes and the falls, from what ex.sh wrote: models and textures into src/EnhancedLake, what stands where into EnhancedLakes.uc
 import numpy as np, os, shutil, math
 from PIL import Image
 from scipy.ndimage import gaussian_filter, distance_transform_edt, map_coordinates

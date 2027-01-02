@@ -15,10 +15,10 @@ class Package:
         for _ in range(in_): self.index(); self.index(); self.un('<i'); self.imports.append(self.names[self.index()])
         self.p = eo; self.exports = []
         for _ in range(en):
-            c, _, g, n, f = self.index(), self.index(), self.un('<i')[0], self.index(), self.un('<I')[0]; size = self.index()
+            c, b, g, n, f = self.index(), self.index(), self.un('<i')[0], self.index(), self.un('<I')[0]; size = self.index()
             if f & 256: self.p += 4 # engine 227 keeps something more there
             off = self.index() if size else 0
-            self.exports.append((self.names[n], c, g, off, size, f))
+            self.exports.append((self.names[n], c, g, off, size, f, b))
     def un(self, f): r = struct.unpack_from(f, self.d, self.p); self.p += struct.calcsize(f); return r
     def index(self):
         b = self.d[self.p]; self.p += 1; neg, r, more, s = b & 128, b & 63, b & 64, 6
@@ -54,7 +54,7 @@ class Package:
         self.lazy('V20'); m['seqs'] = []
         for _ in range(self.index()):
             s = dict(name=self.names[self.index()], group=self.names[self.index()]); s['start'], s['count'] = self.un('<ii'); s['notes'] = [(self.un('<f')[0], self.names[self.index()]) for _ in range(self.index())]; s['rate'] = self.un('<f')[0]; m['seqs'].append(s)
-        self.lazy('V8'); self.p += 25 + 16; self.lazy('<i4'); m['skins'] = [self.called(self.index()) for _ in range(self.index())]
+        self.lazy('V8'); self.p += 25 + 16; self.lazy('<i4'); m['looks'] = [self.index() for _ in range(self.index())]; m['skins'] = [self.called(i) for i in m['looks']]
         self.array('V25'); self.array('V16'); m['fv'], m['frames'], _, _ = self.un('<iiII'); m['scale'] = self.un('<3f'); m['origin'] = self.un('<3f'); m['turn'] = self.un('<3i'); self.p += 8; self.array('<f4')
         self.array('<u2'); self.array('<u2'); m['faces'] = self.array('<u2').reshape(-1) if 0 else self.array([('w', '<u2', 3), ('m', '<u2')]); self.array('<u2')
         m['wedges'] = self.array([('v', '<u2'), ('uv', 'u1', 2)]); m['mats'] = self.array([('flags', '<u4'), ('tex', '<i4')]); m['special'] = self.array([('w', '<u2', 3), ('m', '<u2')])

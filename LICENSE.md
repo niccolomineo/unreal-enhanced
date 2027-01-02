@@ -22,7 +22,7 @@ Unreal and its content are not covered: they belong to their owners.
 
 ## Surreal Engine
 
-`exporter/surreal-engine.patch` alters Surreal Engine and contains parts of it. It is not the original software.
+How `exporter/` reads the numbers of a lamp (its colour and how its light fades) and turns objects follows Surreal Engine, in altered form.
 Surreal Engine is under the same terms as above:
 
 Copyright (c) 2021-2026 Magnus Norddahl, Lupert Everett and contributors

@@ -23,6 +23,7 @@ class Level(Package):
             self.vectors, self.points = read(lambda: self.un('<3f')), read(lambda: self.un('<3f'))
             self.nodes, self.surfs, self.verts = read(self.node), read(self.surf), read(lambda: (self.index(), self.index()))
             self.un('<i'); self.zones = [(self.index(), self.un('<QQ'))[0] for _ in range(self.un('<i')[0])]
+        self.index(); self.lights = [self.lightmap() for _ in range(self.index())]
         self.vectors, self.points = np.array(self.vectors), np.array(self.points)
     def stack(self): # where the scripts of an object stand
         n = self.index()
@@ -32,6 +33,8 @@ class Level(Package):
         n = dict(plane=self.un('<4f')); self.p += 9; n['pool'], n['surf'], n['back'], n['front'], n['same'], _, _, *n['zone'] = (self.index() for _ in range(9)); n['count'] = self.d[self.p]; self.p += 1; n['leaf'] = self.un('<ii'); return n
     def surf(self):
         s = dict(tex=self.index(), flags=self.un('<I')[0], base=self.index(), normal=self.index(), u=self.index(), v=self.index(), light=self.index(), poly=self.index()); s['pan'] = self.un('<hh'); s['brush'] = self.called(self.index()); return s
+    def lightmap(self): # how the squares of light lie on a surface: pan, size of a square, how many
+        _, x, y, _ = self.un('<i3f'); size = self.index(), self.index(); r = x, y, *self.un('<2f'), *size; self.un('<i'); return r
     def all(self): # every property of an object
         r = {}
         while True:
