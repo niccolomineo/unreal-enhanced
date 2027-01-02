@@ -6,16 +6,31 @@ from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import gaussian_filter as blur
 
 # ---- shapes: closed skins of rings. t: triangles; uv: in the picture, 0 to 1; flat: where on the unrolled skin, in units
+NEAR, FAR = .07, .8 # so far may a skin be off where it is made of fewer triangles: close by, and from afar
+def fewer(P, off): # which rings of a skin one cannot do without
+    keep = [0]; l = np.concatenate([[0], np.cumsum(np.linalg.norm(P[1:] - P[:-1], axis=2).max(1))])
+    while keep[-1] < len(P) - 1:
+        i = keep[-1]; k = i + 1
+        while k < len(P) - 1 and l[k] > l[i]:
+            f = ((l[i+1:k+1] - l[i]) / (l[k+1] - l[i]))[:, None, None]
+            if np.linalg.norm(P[i] * (1 - f) + P[k+1] * f - P[i+1:k+1], axis=2).max() > off: break
+            k += 1
+        keep.append(k)
+    return keep
 class Piece:
     def __init__(s, P, tex, uv=None, glow=0, axes=None): # P: rings, around, 3. uv: the same, 2; or axes: size of a picture, laid on flat from all sides
-        P = np.asarray(P, float); across = np.concatenate([[0], np.cumsum(np.linalg.norm(P[:, 1:] - P[:, :-1], axis=2).max(0))]); along = np.concatenate([[0], np.cumsum(np.linalg.norm(P[1:] - P[:-1], axis=2).max(1))])
+        P = np.asarray(P, float); i, j = np.ix_(fewer(P, NEAR), fewer(P.swapaxes(0, 1), NEAR)); P = P[i, j]; uv = None if uv is None else np.asarray(uv, float)[i, j]; s.tex, s.glow = tex, glow; s.t, s.flat, s.uv, no = s.skin(P, uv, axes, np.arange(P[..., 0].size).reshape(P.shape[:2]), True)
+        i, j = np.ix_(fewer(P, FAR), fewer(P.swapaxes(0, 1), FAR)); at = np.full(P[..., 0].size, -1); at[no.ravel()] = np.arange(no.size); _, _, far, no = s.skin(P[i, j], None if uv is None else uv[i, j], axes, np.arange(P[..., 0].size).reshape(P.shape[:2])[i, j], False); c = at[no]; good = (c >= 0).all(1); s.far = c[good], far[good] # from afar: which corners of t, and where in the picture
+    def skin(s, P, uv, axes, no, first):
+        across = np.concatenate([[0], np.cumsum(np.linalg.norm(P[:, 1:] - P[:, :-1], axis=2).max(0))]); along = np.concatenate([[0], np.cumsum(np.linalg.norm(P[1:] - P[:-1], axis=2).max(1))])
         F = np.stack(np.broadcast_arrays(across[None], along[:, None]), -1); q = lambda A: np.concatenate([np.stack([A[:-1, :-1], A[:-1, 1:], A[1:, 1:]], 2).reshape(-1, 3, A.shape[-1]), np.stack([A[:-1, :-1], A[1:, 1:], A[1:, :-1]], 2).reshape(-1, 3, A.shape[-1])])
-        t, f, w = q(P), q(F), None if uv is None else q(np.asarray(uv, float)); n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); good = np.linalg.norm(n, axis=1) > 1e-4
-        t, f, n = t[good], f[good], n[good]; w = None if w is None else w[good]
-        if np.einsum('ij,ij', t[:, 0] - t[0, 0], n) < 0: t, f, n = t[:, ::-1], f[:, ::-1], -n; w = None if w is None else w[:, ::-1] # it is to face outwards
+        t, f, w, no = q(P), q(F), None if uv is None else q(uv), q(no[..., None])[..., 0]; n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); good = np.linalg.norm(n, axis=1) > 1e-4
+        t, f, n, no = t[good], f[good], n[good], no[good]; w = None if w is None else w[good]
+        if first: s.out = np.einsum('ij,ij', t[:, 0] - t[0, 0], n) < 0
+        if s.out: t, f, n, no = t[:, ::-1], f[:, ::-1], -n, no[:, ::-1]; w = None if w is None else w[:, ::-1] # it is to face outwards
         if w is None: # seen from outside nothing may be mirrored
             a = np.abs(n).argmax(1); g = np.sign(n[np.arange(len(n)), a])[:, None]; x, y, z = (t[..., k] for k in range(3)); u = np.where(a[:, None] == 0, -y * g, np.where(a[:, None] == 1, x * g, y)); v = np.where(a[:, None] == 2, -x * g, -z); w = np.stack([u / axes[0] + .5, v / axes[1] + np.where(a[:, None] == 2, .5, 1)], -1)
-        s.t, s.flat, s.uv, s.tex, s.glow = t, f, w, tex, glow
+        return t, f, w, no
     def moved(s, at=(0, 0, 0), yaw=0, pitch=0, roll=0):
         (sy, cy), (sp, cp), (sr, cr) = ((math.sin(a), math.cos(a)) for a in (yaw, pitch, roll)); M = np.array([[cy, -sy, 0], [sy, cy, 0], [0, 0, 1]]) @ np.array([[cp, 0, -sp], [0, 1, 0], [sp, 0, cp]]) @ np.array([[1, 0, 0], [0, cr, -sr], [0, sr, cr]])
         r = object.__new__(Piece); r.__dict__.update(s.__dict__); r.t = s.t @ M.T + np.asarray(at, float); return r
@@ -73,8 +88,9 @@ PRESSED = ('can', 'can2', 'ext') # when shot they fly off
 def noise(rng, h, w, s): a = blur(rng.normal(size=(h, w)), s, mode='wrap'); return a / a.std()
 def paint(name):
     rng = np.random.default_rng(sum(map(ord, name)) * 7); S = 128 if name in ('FitRubber', 'FitGlow', 'FitRed', 'FitCopper') else 512 if name in ('FitCan', 'FitCan2', 'FitExt', 'FitTin', 'FitMedic', 'FitCase') else 256
-    flat = dict(FitSteel=(92, 93, 95), FitRubber=(30, 30, 33), FitRed=(138, 30, 24), FitGlow=(12, 78, 140), FitCopper=(196, 112, 60), FitCan=(62, 76, 66), FitCan2=(112, 114, 112), FitExt=(126, 20, 15), FitTin=(62, 65, 50), FitMedic=(146, 147, 141), FitCase=(38, 41, 46), FitFlask=(150, 150, 143), FitPad=(8, 22, 14))[name]
-    im = Image.new('RGB', (S, S), flat); d = ImageDraw.Draw(im); font = lambda s: ImageFont.load_default(s); ink = (28, 28, 28)
+    flat = dict(FitSteel=(92, 93, 95), FitRubber=(30, 30, 33), FitRed=(138, 30, 24), FitGlow=(12, 78, 140), FitCopper=(196, 112, 60), FitCan=(62, 76, 66), FitCan2=(112, 114, 112), FitExt=(126, 20, 15), FitTin=(62, 65, 50), FitMedic=(146, 147, 141), FitCase=(38, 41, 46), FitFlask=(150, 150, 143), FitPad=(8, 22, 14))
+    if name not in flat: import rooms; return rooms.paint(name)
+    im = Image.new('RGB', (S, S), flat[name]); d = ImageDraw.Draw(im); font = lambda s: ImageFont.load_default(s); ink = (28, 28, 28)
     def words(x, y, s, t, fill=ink): d.text((x, y), t, fill=fill, font=font(s), anchor='mm')
     def bars(x, y, w, h): [d.rectangle((x + k, y, x + k + rng.integers(0, 3), y + h), fill=ink) for k in range(0, w, 5)]
     if name in ('FitCan', 'FitCan2'):
@@ -126,12 +142,15 @@ class Room:
 def sag(a, b, deep, k=18): t = np.linspace(0, 1, k)[:, None]; return a + (b - a) * t - np.array([0, 0, 1]) * 4 * deep * t * (1 - t)
 def clamp(at, n=(0, 0, -1)): return moved([slab(5, 5, 2.6, .8, 'FitSteel', .5), lathe([(0, 2), (1.7, 2), (1.7, 4.2), (0, 4.2)], 'FitRubber', 9)], at, roll=math.pi)
 
-def furnish(L, movers, far, lit, dark):
-    """lit: textures that shine; dark: where it was blown up. Returns things (kind, pieces around 0, where their foot is), and what hangs or lies there for good (name, pieces in the level, where it is held, its loose end)"""
-    rng = np.random.default_rng(41); R = Room(L, movers, far); up, down = np.array([0, 0, 1.]), np.array([0, 0, -1.])
-    names = ('PathNode', 'PlayerStart', 'InventorySpot', 'Light', 'TriggerLight', 'Health', 'MaleBody', 'MaleBodyTwo', 'FemaleBody', 'Flare', 'Camera'); eye = np.array([a['Location'] for a in L.actors if a['class'] in names and 'Location' in a], float); keep = np.array([a['Location'] for a in L.actors if a['class'] in ('PathNode', 'PlayerStart', 'SkaarjWarrior', 'Teleporter')], float); busy = [a['Location'] for a in L.actors if 'Location' in a and ('Body' in a['class'] or a['class'] in ('Health', 'Flare', 'Clip', 'KevlarSuit', 'Bandages', 'Translator', 'DispersionPistol', 'DeadChairMale', 'FemaleTorso', 'YellowBook', 'GreenBook'))]
+def eyes(L, R, far, rng): # places that one can look from: each, the floor under it, and the zone
+    names = ('PathNode', 'PlayerStart', 'InventorySpot', 'Light', 'TriggerLight', 'Health', 'MaleBody', 'MaleBodyTwo', 'FemaleBody', 'Flare', 'Camera'); eye = np.array([a['Location'] for a in L.actors if a['class'] in names and 'Location' in a], float); down = np.array([0, 0, -1.])
     a = rng.uniform(0, 2 * math.pi, (len(eye), 14)); D = np.stack([np.cos(a), np.sin(a), 0 * a], -1).reshape(-1, 3); O = np.repeat(eye, 14, 0); t, _, _ = R.cast(O, D); more = O + D * (np.minimum(t, 500) * rng.uniform(.3, .85, len(t)))[:, None]; eye = np.concatenate([eye, more[t > 60]])
-    t, who, n = R.cast(eye, down[None].repeat(len(eye), 0)); good = (who >= 0) & (n[:, 2] > .99) & (t < 700); eye, foot, zone = eye[good], eye[good] + down * t[good][:, None], np.array([R.of[k][1] for k in who[good]]); good = ~np.isin(zone, list(far)); eye, foot = eye[good], foot[good]
+    t, who, n = R.cast(eye, down[None].repeat(len(eye), 0)); good = (who >= 0) & (n[:, 2] > .99) & (t < 700); eye, foot, zone = eye[good], eye[good] + down * t[good][:, None], np.array([R.of[k][1] for k in who[good]]); good = ~np.isin(zone, list(far)); return eye[good], foot[good], zone[good]
+def furnish(L, movers, far, lit, dark, leave, turned):
+    """lit: textures that shine; dark: where it was blown up; leave: textures that the map goes on showing. Returns things (kind, pieces around 0, where their foot is), what hangs or stands there for good (name, pieces in the level, where it is held, its loose end), and the Rooms"""
+    import rooms
+    rng = np.random.default_rng(41); R = Room(L, movers, far); up, down = np.array([0, 0, 1.]), np.array([0, 0, -1.]); keep = np.array([a['Location'] for a in L.actors if a['class'] in ('PathNode', 'PlayerStart', 'SkaarjWarrior', 'Teleporter')], float); busy = [a['Location'] for a in L.actors if 'Location' in a and ('Body' in a['class'] or a['class'] in ('Health', 'Flare', 'Clip', 'KevlarSuit', 'Bandages', 'Translator', 'DispersionPistol', 'DeadChairMale', 'FemaleTorso', 'YellowBook', 'GreenBook'))]
+    eye, foot, zone = eyes(L, R, far, rng); S = rooms.Rooms(L, R, movers, far, lit, leave, turned); S.dress(eye, zone)
     T, H = [], []
     flat = lambda p, r: (lambda t, n: (np.abs(t - 8) < .5).all() and (n[:, 2] > .99).all())(*(lambda x: (x[0], x[2]))(R.cast(np.array([p + [x * r, y * r, 8] for x, y in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (.7, .7), (-.7, .7), (.7, -.7), (-.7, -.7))]), down[None].repeat(9, 0))))
     # Along the walls, a few together
@@ -147,7 +166,7 @@ def furnish(L, movers, far, lit, dark):
         if left_ == 0 or any(np.linalg.norm(wall - c) < (210 if kind == 'cells' else 260) for c in centre): continue
         for k in set_:
             w = half[k][0]; x += w; p = wall + n * (half[k][1] + 6 + rng.uniform(0, 3)) + side * x; x += w + rng.uniform(3, 9)
-            if not flat(p, max(half[k][0], half[k][1]) + 1) or R.moves(p, 70) or np.linalg.norm(keep - p, axis=1).min() < 75 or min(np.linalg.norm(p - b) for b in busy) < 44 or R.cast(p[None] + up * 4, n[None])[0][0] < 110 or R.cast(p[None] + up * 4, up[None])[0][0] < 100 or abs(R.cast(p[None] + up * 6, -n[None])[0][0] - half[k][1] - 7.5) > 4: break
+            if not flat(p, max(half[k][0], half[k][1]) + 1) or R.moves(p, 70) or np.linalg.norm(keep - p, axis=1).min() < 75 or min(np.linalg.norm(p - b) for b in busy) < 44 or not S.free(p - np.append(half[k][:2].max() + 1, 0).repeat([2, 1]), p + np.append(half[k][:2].max() + 1, 40).repeat([2, 1])) or R.cast(p[None] + up * 4, n[None])[0][0] < 110 or R.cast(p[None] + up * 4, up[None])[0][0] < 100 or abs(R.cast(p[None] + up * 6, -n[None])[0][0] - half[k][1] - 7.5) > 4: break
             round_ = k in ('can', 'can2', 'ext', 'cell', 'cup', 'mug', 'bowl', 'bucket', 'flask'); now.append((k, moved(made[k], yaw=rng.uniform(0, 6.3) if round_ else yaw + rng.normal(0, .05) + math.pi * (rng.random() < .0)), p))
         else: centre.append(wall); T += now; turn[kind] += 1; left[kind] -= 1
     # On consoles and benches
@@ -156,7 +175,7 @@ def furnish(L, movers, far, lit, dark):
         if len(tops) >= 12: break
         if k < 0 or m[2] < .99 or R.of[k][1] in far or any(np.linalg.norm(p - c) < 200 for c in tops) or R.moves(p, 40): continue
         g, _, _ = R.cast(np.array([p + [x, y, 3] for x, y in ((45, 0), (-45, 0), (0, 45), (0, -45))]), down[None].repeat(4, 0)); g = g[(g > 18) & (g < 75)]
-        if not len(g) or not flat(p, 7) or R.cast(p[None] + up * 3, up[None])[0][0] < 30: continue
+        if not len(g) or not flat(p, 7) or not S.free(p - [7, 7, -2], p + [7, 7, 10]) or R.cast(p[None] + up * 3, up[None])[0][0] < 30: continue
         tops.append(p); k = {'sick': ('flask', 'dish'), 'cells': ('cup', 'bowl')}.get(room(p), ('mug', 'pad', 'cup', 'flask'))[len(tops) % (4 if room(p) == 'ship' else 2)]; T.append((k, moved(made[k], yaw=rng.uniform(0, 6.3)), p))
     # Cables from place to place on the ceiling, and some that were torn off
     def ceiling(o, d): t, who, n = R.cast(o, d); return o + d * t[:, None], np.array([k >= 0 and m[2] < -.9 and (f := L.full(L.surfs[R.of[k][0]]['tex'])) and f.split('.')[-1] not in lit and R.of[k][1] not in far for k, m in zip(who, n)])
@@ -166,7 +185,7 @@ def furnish(L, movers, far, lit, dark):
         l = np.linalg.norm(a - b); mid = (a + b) / 2
         if not 90 < l < 300 or abs(a[2] - b[2]) > 50 or any(np.linalg.norm(mid - h) < 230 for h in hung) or R.moves(a, 20) or R.moves(b, 20) or R.moves(mid, 20): continue
         deep = l * rng.uniform(.07, .14); low = sag(a - up * 5, b - up * 5, deep * 1.35, 7)
-        if floor(low).min() < 105 or not R.clear(low[:-1], low[1:]).all(): continue
+        if floor(low).min() < 105 or not R.clear(low[:-1], low[1:]).all() or not all(S.free(q - 7, q + 7) for q in sag(a - up * 5, b - up * 5, deep, 30)): continue
         side = np.cross((b - a) / l, up); pieces = clamp(a) + clamp(b); hung.append(mid)
         for k in range(rng.integers(2, 5)): r = rng.choice([.7, .95, 1.5]); o = side * rng.uniform(-1.2, 1.2); way = sag(a - up * 4 + o, b - up * 4 + o, deep * rng.uniform(.72, 1.35), 20); way[1:-1] += side * (rng.normal(0, .5, 18) + rng.uniform(-5, 5) * np.sin(np.linspace(0, math.pi, 18)))[:, None]; pieces.append(tube(way, r, 'FitRubber' if rng.random() < .8 else 'FitRed', 7))
         H.append(('Cord', pieces, None, None))
@@ -174,7 +193,7 @@ def furnish(L, movers, far, lit, dark):
     for a in A[a_]:
         if len(torn) >= 18: break
         high = floor(a - up)[0]
-        if not 125 < high < 420 or any(np.linalg.norm(a - h) < 190 for h in torn) or any(np.linalg.norm(a - h) < 60 for h in hung) or R.moves(a, 30): continue
+        if not 125 < high < 420 or any(np.linalg.norm(a - h) < 190 for h in torn) or any(np.linalg.norm(a - h) < 60 for h in hung) or R.moves(a, 30) or not S.free(a - [26, 26, 94], a + [26, 26, 0]): continue
         pieces = clamp(a); torn.append(a); end = None
         for k in range(rng.integers(1, 4)):
             l = min(high - 92, rng.uniform(34, 90)) * (1 if k == 0 else rng.uniform(.4, .9)); w = rng.uniform(0, 6.3); c = np.array([math.cos(w), math.sin(w), 0]); p = a - up * 4 + bow([(0, 0, 0), c * 2 - up * l * .4, c * l * .22 - up * l * .7, c * l * .1 - up * l], 16); r = rng.choice([.8, 1.1, 1.5]); pieces.append(tube(p, r, 'FitRubber', 7)); way = p[-1] - p[-2]; way /= np.linalg.norm(way)
@@ -185,7 +204,7 @@ def furnish(L, movers, far, lit, dark):
     q = dark[rng.integers(0, len(dark), 500)] + rng.normal(0, 70, (500, 3)) * [1, 1, 0]; t, who, n = R.cast(q, down[None].repeat(500, 0)); heap = []
     for p, k, m in zip(q - up * t[:, None], who, n):
         if len(heap) >= 16: break
-        if k < 0 or m[2] < .99 or R.of[k][1] in far or any(np.linalg.norm(p - h) < 130 for h in heap) or R.moves(p, 45) or not flat(p, 14): continue
+        if k < 0 or m[2] < .99 or R.of[k][1] in far or any(np.linalg.norm(p - h) < 130 for h in heap) or R.moves(p, 45) or not flat(p, 14) or not S.free(p - [24, 24, 0], p + [24, 24, 20]): continue
         heap.append(p); pieces = []
         for _ in range(rng.integers(9, 17)):
             o = p + np.append(rng.normal(0, 17, 2), 0); s = rng.uniform(2.5, 9)
@@ -198,7 +217,7 @@ def furnish(L, movers, far, lit, dark):
             else: l = rng.uniform(4, 15); x = tube(bow([(-l, 0, .8), (-l * .3, rng.normal(0, 3), .8), (l * .3, rng.normal(0, 3), .8 + rng.uniform(0, 2)), (l, 0, .8)], 7), rng.uniform(.3, .8), rng.choice(['FitSteel', 'FitRubber', 'FitCopper']), 6)
             pieces.append(x.moved(o, yaw=rng.uniform(0, 6.3)))
         if len(pieces) > 4: H.append(('Junk', pieces, None, None))
-    return T, H
+    return T + S.loose, H + [('Fix', l, None, None) for l in S.fixed], S
 if __name__ == '__main__':
     for k, f in KINDS.items():
         q = f(); t = np.concatenate([p.t for p in q]); assert np.isfinite(t).all() and all((np.einsum('ij,ij->i', p.t[:, 0], np.cross(p.t[:, 1], p.t[:, 2])).sum() > 0) for p in q if not p.glow or 1), k; print(k, len(t), 'triangles', np.round(np.ptp(t.reshape(-1, 3), 0), 1), 'from', round(t[..., 2].min(), 2))

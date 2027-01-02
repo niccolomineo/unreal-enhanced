@@ -1,4 +1,5 @@
 """recipes.py: what the pictures on the walls of the Vortex Rikers show, as parts that stick out (see solid.py), in the pictures' own dots"""
+import os
 from solid import sheet, plate, box, knob, rect, ring, soft
 
 hexes = lambda count, x=5: [[(x + 4 + 32*k, 7), (x + 16 + 32*k, 7), (x + 22 + 32*k, 16), (x + 17 + 32*k, 25), (x + 5 + 32*k, 25), (x + 32*k, 15)] for k in range(count)]
@@ -60,3 +61,8 @@ RECIPE = {
     'Flrwkb': [box(18, 30, 105, 101, 1.6)], 'Flrwka': [box(.7, .7, 127.3, 127.3, .6, b=.7)], 'Warn': [box(.7, .7, 127.3, 127.3, .6, b=.7)], 'pblood5': [box(.7, .7, 127.3, 127.3, .6, b=.7)], 'pblood4': [box(.7, .7, 127.3, 127.3, .6, b=.7)],
     'Blakm_d': cell, 'vbase1': cell, 'Bstl23c': cell, 'Bstl23c1': cell, 'Blakmetl': cell, 'VBlack': cell,
 }
+def keys(path): # of a keyboard, where its picture (four times as large) is lighter than around
+    import numpy as np; from PIL import Image; from scipy.ndimage import label, find_objects, uniform_filter
+    if not os.path.exists(path): return []
+    a = np.asarray(Image.open(path).convert('L'), float); return [box(x.start / 4, y.start / 4, x.stop / 4, y.stop / 4, 1.3, b=.5, n=2) for y, x in find_objects(label(a > uniform_filter(a, 25) + 12)[0]) if y.stop - y.start > 9 and x.stop - x.start > 7]
+RECIPE['Vkbord1'] = keys(os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/keep/tex/PlayrShp.Vkbord1.png')

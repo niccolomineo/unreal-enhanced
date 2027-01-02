@@ -112,6 +112,35 @@ function Arc()
 	if (Piece[K].bHidden || VSize(Tip[I].P - Me.Location) > 1500) return;
 	S = Spawn(class'EnhancedSparks',,, Piece[K].Location + ((Tip[I].P - A[K].P) >> Piece[K].Rotation), rot(0,0,0)); S.Fly(); Watch(S);
 }
+// ---- what breaks: screens, and things of glass
+function Smash(int I, vector At, vector Push, Pawn By)
+{
+	local int K; local EnhancedSparks S; local GlassFragments F; local EnhancedProp C; local Texture X;
+	if (T[I].Of < 6) { Super.Smash(I, At, Push, By); return; }
+	Broken[I] = 1; Here = -1;
+	if (T[I].Of == 7) { Loosen(I); Uncover(I); foreach AllActors(class'EnhancedProp', C) if (C.Thing == I) { At = C.Location; C.Destroy(); } }
+	for (K = 0; K < Models; K++)
+		if (A[K].T == I + 1) { Piece[K].Free(); if (T[I].Of == 6) Away[K] = 0; else { Away[K] = 1; Piece[K].bHidden = true; } } // of a screen only the broken one is a model of its own, laid over what the wall shows
+	X = Texture(DynamicLoadObject(Art $ ".FitMirror", class'Texture'));
+	for (K = 0; K < 14; K++)
+	{
+		F = Spawn(class'GlassFragments',,, At + VRand() * 3 - Normal(Push) * 7); if (F == None) continue;
+		F.Skin = X; F.Velocity = VRand() * 90 - Normal(Push) * 70 + vect(0,0,60) * FRand(); F.DrawScale = (0.03 + 0.06 * FRand()) * (1 + int(T[I].Of == 6)); F.ScaleGlow = 0.6;
+	}
+	if (F != None) F.PlaySound(Sound'GlassTink1', SLOT_None, 1.2,, 1200, 1.1 + 0.3 * FRand());
+	if (T[I].Of == 7) return;
+	S = Spawn(class'EnhancedSparks',,, At - Normal(Push) * 6, rot(0,0,0)); S.Fly(); Watch(S); S.PlaySound(Sound'BreakGlass', SLOT_None, 1.5,, 2200);
+	Log("ENHANCED broke screen " $ I);
+}
+function Knock(vector At, float Force, Pawn By)
+{
+	local int I; local vector D;
+	for (I = 0; I < Things; I++)
+	{
+		if (T[I].Of != 6 || Broken[I] == 1) continue;
+		D = At - T[I].P; if (Abs(D.X) < T[I].E.X + 9 && Abs(D.Y) < T[I].E.Y + 9 && Abs(D.Z) < T[I].E.Z + 9) { Harm(I, Force * 0.08, At, vect(0,0,0), 'Crushed', By); return; }
+	}
+}
 function Lamps()
 {
 	local Light L, None_; local int K, N; local float S, Best[10];

@@ -98,6 +98,8 @@ function TakeDamage(int Damage, Pawn By, vector At, vector Momentum, name Kind)
 function PhysicsImpact(float Threshold, vector At, vector N, Actor Other)
 {
 	if (CurrentCarrier != None) return;
+	if (Threshold > 120) Mod.Knock(At, Threshold, Instigator);
+	if (Mod.T[Thing].Of == 7 && Threshold > 260) { Mod.Harm(Thing, 100, At, Velocity, 'Crushed', Instigator); return; }
 	if (Mod.T[Thing].Of > 3) { if (Threshold > 50 && Level.TimeSeconds > Dusty) { Dusty = Level.TimeSeconds + 0.12; if (Mass > 8) PlaySound(Sound'GrenadeFloor', SLOT_None, FClamp(Threshold / 500, 0.1, 0.8),, 1100, 0.5 + 0.2 * FRand()); else PlaySound(Sound'Shell2', SLOT_None, FClamp(Threshold / 300, 0.15, 1),, 900, 0.6 + 0.3 * FRand()); } return; } // it clanks
 	if (Threshold > 60) PlaySound(Sound'Endpush', SLOT_None, FClamp(Threshold / 400, 0.2, 1),, 900, 1.2 + 0.6 * int(Mod.T[Thing].Of == 1) + FRand() * 0.3);
 	if (Threshold > 200 && Level.TimeSeconds > Dusty) { Dusty = Level.TimeSeconds + 0.3; Mod.Dust(At, 3 + VSize(Mod.T[Thing].E) * 0.3, 3, FMin(Threshold / 800, 0.7)); }

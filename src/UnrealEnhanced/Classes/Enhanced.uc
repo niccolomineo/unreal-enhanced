@@ -1,6 +1,6 @@
 // What the mod does to a level: shows its own models in place of the old surfaces, throws shadows, lets things break and be carried. Started as a mutator it hands over to the one that knows the level; where there is none, all stays as it is
 class Enhanced extends Mutator;
-struct ThingIs { var int Of; var float Health; var int Hole; var vector P, E; var int First, Count; var bool bLight; var string Under; var vector U; }; // Of: 0 wood, 1 clay, 2 staves, 3 stone, 4 metal, 5 the same with something in it that is under pressure: these two do not break. First, Count: of Q. bLight: one can carry it. Under, U: what makes the ground as light as it is without it
+struct ThingIs { var int Of; var float Health; var int Hole; var vector P, E; var int First, Count; var bool bLight; var string Under; var vector U; }; // Of: 0 wood, 1 clay, 2 staves, 3 stone, 4 metal, 5 the same with something in it that is under pressure: these two do not break. 6 a screen, 7 glass: only EnhancedRikers has these. First, Count: of Q. bLight: one can carry it. Under, U: what makes the ground as light as it is without it
 struct PartIs { var string N; var vector P; var rotator R; var vector H; var bool bRooted, bWood; };
 struct BoleIs { var vector P; var float R, H; var int T; }; // trees, posts, round huts: one cannot walk through them
 struct BlockIs { var vector P, E; var int Yaw, T; }; // solid with flat sides: floors, steps, rails. E: half its size
@@ -102,6 +102,7 @@ function PostBeginPlay()
 function Begin(); // what only this level has
 function Stir(float Delta); // the same, every moment
 function Sighted(); // the same, when something else is in sight
+function Knock(vector At, float Force, Pawn By); // something thrown hit what is there
 function float Far(int I) // from where on nobody would notice it
 {
 	local string S; S = Left(A[I].N, 4);
@@ -487,7 +488,7 @@ function Harm(int I, float Damage, vector At, vector Momentum, name Kind, Pawn B
 {
 	local vector Push;
 	if (Broken[I] == 1) return;
-	if (T[I].Of > 3)
+	if (T[I].Of == 4 || T[I].Of == 5)
 	{
 		Wake(I).PhysicsData.Impulse(Normal(Momentum) * FMin(VSize(Momentum) * 0.05, 250), At);
 		if (T[I].Of == 5 && Health[I] > 0) { Health[I] -= Damage; if (Health[I] <= 0) Wake(I).Burst(At); }

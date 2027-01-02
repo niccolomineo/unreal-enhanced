@@ -20,7 +20,7 @@ function Tick(float Delta)
 					F.describeSpec(F.Paths[I], A, B, D, K);
 					if (A == None || B == None) continue;
 					Specs++; U = A.Location; W2 = B.Location;
-					foreach TraceActors(class'Actor', X, At, Way, W2, U, vect(17,17,20)) if (X.IsA('EnhancedPost') || X.IsA('EnhancedMesh') && X.bBlockActors) { Hits++; Log("TRIAL path " $ A.Name $ " - " $ B.Name $ " blocked by " $ X $ " at " $ X.Location); break; }
+					foreach TraceActors(class'Actor', X, At, Way, W2, U, vect(17,17,20)) if (X.IsA('EnhancedPost') || X.IsA('EnhancedSlab') || X.IsA('EnhancedMesh') && X.bBlockActors) { Hits++; Log("TRIAL path " $ A.Name $ " - " $ B.Name $ " blocked by " $ X $ " at " $ X.Location); break; }
 				}
 			Log("TRIAL paths " $ Specs $ " blocked " $ Hits);
 		}

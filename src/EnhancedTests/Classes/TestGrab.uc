@@ -35,6 +35,19 @@ Begin:
 		K = E.T[N].Of; if (bSeen[K] > 1 || VSize(E.T[N].E) < 15 || !Near(E.T[N].P, 110 + E.T[N].E.X)) continue;
 		bSeen[K]++; Count++; Log("TRIAL breaks " $ N $ " of " $ K); Sleep(0.3); E.Harm(N, 1000, E.T[N].P, vector(P.ViewRotation) * 50, 'Exploded', P); Sleep(0.2); Shot(); Sleep(0.6); Shot(); Sleep(0.2);
 	}
+	if (Get("Grab") ~= "Glass") // breaks screens: two by a shot, two by something thrown; then a glass
+	for (N = 0; N < E.Things && Count < 5; N++)
+	{
+		K = E.T[N].Of; if (K != 6 && (K != 7 || bSeen[7] > 0) || K == 6 && Count > 3 || !Near(E.T[N].P, 70 + VSize(E.T[N].E) * 0.7)) continue;
+		if (K == 7) bSeen[7] = 1; Count++; Sleep(0.3); Shot();
+		if (K == 7 || Count < 3) E.Harm(N, 20, E.T[N].P, vector(P.ViewRotation) * 500, 'shot', P);
+		else
+		{
+			for (K = 0; K < E.Things; K++) if (E.T[K].Of == 4 && E.T[K].bLight && E.Broken[K] == 0 && VSize(E.T[K].E) < 14) break;
+			bSame = E.Broken[K] == 1; C = E.Wake(K); C.SetLocation(P.Location + vect(0,0,1) * P.EyeHeight + vector(P.ViewRotation) * 25); C.PhysicsData.Impulse(vector(P.ViewRotation) * 700 * C.Mass, C.Location);
+		}
+		Sleep(0.12); Shot(); Sleep(0.6); Shot(); Sleep(0.1); Log("TRIAL glass " $ N $ " of " $ E.T[N].Of $ " at " $ E.T[N].P $ " from " $ P.Location $ " broken " $ E.Broken[N]);
+	}
 	if (Get("Grab") ~= "Burst") // shoots holes into what is under pressure
 	for (N = 0; N < E.Things && Count < 3; N++)
 	{
