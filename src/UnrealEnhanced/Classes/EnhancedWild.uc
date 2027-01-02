@@ -37,6 +37,7 @@ function Gather()
 		if (!M.bHidden && VSize(M.Location - Mod.Me.Location) < 2000) Near[Count++] = M;
 	}
 }
+function float Gust(vector P) { return 0.55 + 0.45 * Sin(Blown * 0.37 - P.X * 0.0011); }
 function Blow(float Delta)
 {
 	local int I; local float S, G; local vector P, To;
@@ -44,7 +45,7 @@ function Blow(float Delta)
 	for (I = 0; I < Count; I++) // ponytail: every piece moves as one, by a unit or so; each leaf by itself would take a shader
 	{
 		P = Near[I].Location; S = Blown * 2.3 - (P.X + P.Y * 0.6) * 0.004 + I * 0.7;
-		G = 0.55 + 0.45 * Sin(Blown * 0.37 - P.X * 0.0011); // gusts
+		G = Gust(P);
 		To.X = (Sin(S) + 0.5) * G * 1.3; To.Y = Sin(S * 0.73 + 1) * G * 0.9; To.Z = Sin(S * 1.31) * G * 0.35;
 		Near[I].PrePivot = To;
 	}
@@ -55,6 +56,7 @@ function Blow(float Delta)
 function Hear(vector At, Pawn By)
 {
 	local Pawn P; local NaliRabbit R; local Bird1 B; local BiterFish F; local vector To;
+	Mod.Ears.Hushed = Level.TimeSeconds + 6;
 	foreach RadiusActors(class'Pawn', P, 2600, At)
 	{
 		if (P.Health <= 0 || P == By) continue;

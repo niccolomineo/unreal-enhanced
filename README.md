@@ -57,6 +57,7 @@ It has only been tested on a Mac with Apple silicon, with version 227k.
 - Press G to pick up pots, fruit, baskets, barrels, boxes and bodies, and G again to put them down. Pots, fruit and baskets can also be thrown: press fire while you hold one.
 - Things throw up dust when they break or land hard.
 - Trees, posts and huts block your way.
+- Sounds echo according to the place: a house, a mine tunnel, the ship, the open valley. Steps sound like the ground you walk on. There are crickets in the grass, birds and leaves in the trees, and drops in the caves.
 
 ### Levels
 

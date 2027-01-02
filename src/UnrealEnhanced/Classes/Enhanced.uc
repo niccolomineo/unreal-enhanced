@@ -17,7 +17,7 @@ var transient Mesh Close[16], Distant[16]; // of each creature
 var transient Actor Fresh[64]; var transient int News; // creatures that came into the level just now
 var Mover Ride[32]; var int Rides[32], Riders; // doors and lifts, and the models that go with them
 var EnhancedWater Water;
-var EnhancedWild Wild;
+var EnhancedWild Wild; var EnhancedSound Ears;
 var int Green[1200], Greens; // of Piece: leaves and grass
 var transient EnhancedPeek Peek; // what shows what is behind such a hole
 var EnhancedPane Pane[32]; // two for each such hole
@@ -59,6 +59,7 @@ function PostBeginPlay()
 		if (O.bStatic && O.Mesh != None) switch (O.Mesh.Name) { case 'Tree5M': case 'Tree7M': case 'Plant3M': case 'Plant4M': case 'Plant5M': case 'Plant6M': case 'Plant7M': case 'SeaWeedM': O.bHidden = true; }
 	Water = Spawn(class'EnhancedWater');
 	Wild = Spawn(class'EnhancedWild'); Wild.Mod = self;
+	Ears = Spawn(class'EnhancedSound'); Ears.Mod = self; Ears.Start();
 	Dress();
 }
 function float Far(int I) // from where on nobody would notice it
