@@ -20,7 +20,7 @@ var EnhancedPane Pane[32]; // two for each such hole
 
 function PostBeginPlay()
 {
-	local EnhancedMesh M; local Actor O; local int I, N; local Mover W; local EnhancedSlab S; local EnhancedHinge Q;
+	local EnhancedMesh M; local Actor O; local int I, N; local Mover W; local EnhancedSlab S; local EnhancedHinge Q; local EnhancedGrab G;
 	Super.PostBeginPlay();
 	if (Level.Outer.Name != 'NyLeve') { Destroy(); return; }
 	for (I = 0; I < ArrayCount(A); I++)
@@ -37,7 +37,8 @@ function PostBeginPlay()
 	foreach AllActors(class'Mover', W)
 		for (I = 0; I < ArrayCount(A); I++)
 			if (Left(A[I].N, 5) == "Mover" && A[I].N ~= string(W.Name)) { W.bHidden = true; Away[I] = 2; Ride[Riders] = W; Rides[Riders++] = I; }
-	for (I = 0; I < ArrayCount(T); I++) Health[I] = T[I].Health;
+	for (I = 0; I < ArrayCount(T); I++) { Health[I] = T[I].Health; Now[I] = T[I].P; }
+	G = Spawn(class'EnhancedGrab'); G.Mod = self; G.AddSelfToGame();
 	for (I = 0; I < ArrayCount(H) * 2; I++) // walls are felt on both sides
 	{
 		M = Spawn(class'EnhancedMesh',,, H[I / 2].P + H[I / 2].Out * (-6 + (I % 2) * (H[I / 2].Deep + 12)) + vect(0,0,45), rot(0,0,0));
@@ -252,8 +253,10 @@ function Spread()
 			bGround = bGround && Shape != None;
 			if (Shape == None) Shape = Piece[I].Mesh;
 			Glow[N].SetLocation(Piece[I].Location); Glow[N].Mesh = Shape; Glow[N].Of = I + 1;
+			Glow[N].SetRotation(Piece[I].Rotation);
 			if (bGround) Glow[N].Style = STY_Normal; else Glow[N].Style = STY_Translucent; // the first kind is translucent by itself: shadows can fall on it
 		}
+		if (Away[I] == 2) { Glow[N].SetLocation(Piece[I].Location); Glow[N].SetRotation(Piece[I].Rotation); }
 		Glow[N].bHidden = false;
 		N++;
 	}
@@ -308,54 +311,143 @@ function Harm(int I, float Damage, vector At, vector Momentum, name Kind, Pawn B
 	if (Broken[I] == 1) return;
 	if (T[I].Of == 3 && Kind != 'Exploded' && Damage < 60) return; // bullets do nothing to a wall
 	Health[I] -= Damage;
-	if (Health[I] > 0) return;
+	if (Health[I] > 0) { if (T[I].bLight && VSize(Momentum) > 10) Wake(I).PhysicsData.Impulse(Normal(Momentum) * FMin(VSize(Momentum) * 0.05, 250), At); return; }
 	Push = Normal(Momentum) * FMin(Damage * 5, 450);
 	Smash(I, At, Push, By);
 }
 function Smash(int I, vector At, vector Push, Pawn By)
 {
-	local int K, N; local EnhancedPart P; local Mesh Shape; local vector Out; local Fragment F; local class<Fragment> Chip; local vector D; local float Y, R; local EnhancedBlock X; local EnhancedHinge J, Turned; local vector At2; local rotator R2;
+	local int K, N; local EnhancedPart P; local Mesh Shape; local vector Out; local Fragment F; local class<Fragment> Chip; local vector D; local float Y, R; local EnhancedHinge J, Turned; local vector At2; local rotator R2; local EnhancedProp C; local string Grain;
 	Broken[I] = 1; Here = -1;
+	Loosen(I);
+	foreach AllActors(class'EnhancedProp', C) if (C.Thing == I) C.Destroy();
 	foreach AllActors(class'EnhancedHinge', J) { if (Hinge[J.Which].T == I + 1) Turned = J; else if (Hinge[J.Which].On == I + 1) Harm(Hinge[J.Which].T - 1, 1000, At, Push * 0.5, 'Exploded', By); }
 	for (K = 0; K < ArrayCount(A); K++)
-		if (A[K].T == I + 1) { Away[K] = 1; Piece[K].bHidden = true; Piece[K].SetCollision(false, false, false); }
+		if (A[K].T == I + 1) { Away[K] = 1; Piece[K].bHidden = true; Piece[K].Free(); }
 	if (T[I].Hole >= 0)
 		for (K = 0; K < ArrayCount(A); K++)
 			if (A[K].N == ("Wall" $ T[I].Hole)) { Away[K] = 1; Piece[K].bHidden = true; }
 			else if (A[K].N == ("Gap" $ T[I].Hole)) { Away[K] = 0; Piece[K].bHidden = false; }
-	for (K = 0; K < ArrayCount(A); K++) // what stands around is solid for them as long as they fly
-		if (A[K].T > 0 && Away[K] == 0 && VSize(Piece[K].Location - T[I].P) < 320)
-		{
-			Shape = Piece[K].Mesh; X = Spawn(class'EnhancedBlock',,, Piece[K].Location, Piece[K].Rotation); X.Mesh = Shape; X.SetCollision(false, false, false); X.SetCollision(true, true, false);
-		}
+	Firm(Now[I], 320);
 	for (K = T[I].First; K < T[I].First + T[I].Count; K++)
 	{
-		At2 = Q[K].P; R2 = Q[K].R; if (Turned != None) Turned.Carry(At2, R2); // a door that stands open breaks where it is
+		At2 = Q[K].P; R2 = Q[K].R; if (Turned != None) Turned.Carry(At2, R2); else if (T[I].bLight) Carry(I, At2, R2); // a door that stands open breaks where it is, and so does what was moved
 		P = Spawn(class'EnhancedPart',,, At2, R2);
 		if (P == None) continue;
+		P.Mod = self;
 		Shape = Mesh(DynamicLoadObject("EnhancedArt." $ Q[K].N $ "a", class'Mesh')); P.Mesh = Shape;
 		P.Sprite = Texture(DynamicLoadObject("EnhancedArt.L" $ Q[K].N, class'Texture'));
 		P.bWood = Q[K].bWood; N++;
 		if (Q[K].bRooted) continue;
-		Out = Normal(Q[K].P - At);
+		Out = Normal(At2 - At);
 		if (T[I].Hole >= 0) // out of the wall first: the map still has it, and they would fall down inside it
 		{
 			D = H[T[I].Hole].Out; Y = (Q[K].P - H[T[I].Hole].P) Dot D; R = VSize(Q[K].H) * 0.7 + 3;
 			if (Y < H[T[I].Hole].Deep * 0.5) { P.SetLocation(Q[K].P - D * (Y + R)); Out -= D; } else { P.SetLocation(Q[K].P + D * (H[T[I].Hole].Deep - Y + R)); Out += D; }
 		}
-		P.Fly(Q[K].H, Push * (0.3 + 0.7 * FRand()) * FMax(1 - VSize(Q[K].P - At) / 260, 0.15) + Out * 60 * FRand() + vect(0,0,40) * FRand(), VRand() * 4 * FRand());
+		P.Fly(Q[K].H, Push * (0.3 + 0.7 * FRand()) * FMax(1 - VSize(At2 - At) / 260, 0.15) + Out * 60 * FRand() + vect(0,0,40) * FRand(), VRand() * 4 * FRand());
 	}
-	if (T[I].Of == 3) Chip = class'WallFragments'; else if (T[I].Of == 1) Chip = class'Fragment1'; else Chip = class'WoodFragments';
-	for (K = 0; K < 7; K++)
+	if (T[I].Of == 3) { Chip = class'WallFragments'; Grain = "NaliCast.wrcs"; } else if (T[I].Of == 1) P.PlaySound(Sound'GlassTink1', SLOT_None, 1.5,, 2200); else { Chip = class'WoodFragments'; Grain = "GenIn.Rotwood2"; }
+	for (K = 0; K < 7 && Chip != None; K++)
 	{
 		F = Spawn(Chip,,, At + VRand() * 8 + Normal(Push) * -6);
 		if (F == None) continue;
 		F.Velocity = VRand() * 160 + vect(0,0,120) * FRand() + Push * 0.5;
-		F.DrawScale = 0.25 + 0.35 * FRand();
+		F.DrawScale = 0.25 + 0.35 * FRand(); F.Skin = Texture(DynamicLoadObject(Grain, class'Texture'));
 		if (K < 2) F.PlaySound(F.ImpactSound, SLOT_None, 1.5,, 2200);
 	}
-	if (T[I].Of == 3) for (K = 0; K < 8; K++) Spawn(class'SpriteSmokePuff',,, At + VRand() * 50).DrawScale = 2.5 + 2 * FRand();
+	if (T[I].Hole >= 0) { Out = H[T[I].Hole].P + vect(0,0,55); Dust(Out - H[T[I].Hole].Out * 35, 45, 3, 0.8); Dust(Out + H[T[I].Hole].Out * (H[T[I].Hole].Deep + 35), 45, 3, 0.8); } // on both sides
+	else if (T[I].Of == 1) Dust(Now[I], FMin(VSize(T[I].E), 30), 1, 1); else Dust(Now[I], FMin(VSize(T[I].E), 22), 2, 0.7);
 	Log("ENHANCED broke " $ I $ " into " $ N $ " parts");
+}
+function Dust(vector P, float Size, int Of, float Amount) { local EnhancedDust D; D = Spawn(class'EnhancedDust',,, P, rot(0,0,0)); if (D != None) D.Burst(Size, Of, Amount); }
+// ---- what one can carry
+
+// What the one who looks there gets hold of: one of our things, a body, or what the game lets one push about
+function bool Take(Pawn P)
+{
+	local int I, Which; local float S, Best; local Decoration D, Is; local vector Eye, Way;
+	Eye = P.Location + vect(0,0,1) * P.EyeHeight; Way = vector(P.ViewRotation); Best = 1; Which = -1;
+	for (I = 0; I < ArrayCount(T); I++)
+		if (T[I].bLight && Broken[I] == 0) { S = Reach(Eye, Way, Now[I], VSize(T[I].E) * 0.7); if (S < Best) { Best = S; Which = I; } }
+	foreach RadiusActors(class'Decoration', D, 200, Eye)
+	{
+		if (D.bStatic || D.bHidden || D.Mass > 200 || !D.bPushable && Carcass(D) == None || EnhancedProp(D) != None) continue;
+		S = Reach(Eye, Way, D.Location, FMax(D.CollisionRadius, D.CollisionHeight)); if (S < Best) { Best = S; Is = D; }
+	}
+	if (Is != None) Grip(P, Is); else if (Which >= 0) Grip(P, Wake(Which)); else return false;
+	return true;
+}
+// How well something of that size can be got hold of there: 0 = right ahead, 1 = not at all
+function float Reach(vector Eye, vector Way, vector P, float Size)
+{
+	local vector D, At, N; local float Off;
+	D = P - Eye;
+	if (VSize(D) > 105 + Size || D Dot Way < 0) return 1;
+	Off = VSize(D - Way * (D Dot Way)) / (Size + 6);
+	if (Off >= 1 || Trace(At, N, P, Eye, false) != None && VSize(At - P) > Size * 1.5 + 4) return 1; // the second: something is in between
+	return Off * 0.7 + VSize(D) / 1000;
+}
+function Grip(Pawn P, Decoration D) // the game minds the weight of it, and that of the weapon in the other hand, and lets nobody take a body
+{
+	local Weapon W, None_; local float M; local bool bPush;
+	W = P.Weapon; M = D.Mass; bPush = D.bPushable; P.Weapon = None_; D.Mass = FMin(M, 40); D.bPushable = true;
+	D.GrabbedBy(P);
+	P.Weapon = W; D.Mass = M; D.bPushable = bPush;
+	Log("ENHANCED took " $ D $ " " $ (P.CarriedDecoration == D));
+}
+function EnhancedProp Wake(int I) // it moves from now on, and so does what stands on it
+{
+	local EnhancedProp C;
+	foreach AllActors(class'EnhancedProp', C) if (C.Thing == I) { C.Still = 0; return C; }
+	C = Spawn(class'EnhancedProp',,, Now[I], Turn[I]); C.Set(self, I);
+	Here = -1;
+	Loosen(I);
+	return C;
+}
+function Firm(vector P, float R) // the models around there become solid for what flies or falls: the map knows no shelf and no loft
+{
+	local int I;
+	for (I = 0; I < ArrayCount(A); I++)
+		if (Box[I].Min.X < P.X + R && Box[I].Max.X > P.X - R && Box[I].Min.Y < P.Y + R && Box[I].Max.Y > P.Y - R && Box[I].Min.Z < P.Z + R && Box[I].Max.Z > P.Z - R && Away[I] != 1 && (A[I].T == 0 && Away[I] != 2 || Piece[I].bCollideActors) && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 5) != "Grass")
+			Piece[I].Firm();
+}
+// The map's floor, on which things come to rest, is up to four units off the ground one sees. This is how far to move the picture of something so that it lies on that. E: half its size. Near: the models around Known, kept from one call to the next
+function float Settle(vector P, rotator R, vector E, out vector Known, out int Near[12])
+{
+	local int I, N; local float H, Gap; local vector X, Y, Z, At, M;
+	if (VSize(P - Known) > 60)
+	{
+		Known = P;
+		for (I = 0; I < ArrayCount(A) && N < ArrayCount(Near); I++)
+			if (A[I].T == 0 && Box[I].Min.X < P.X + 64 && Box[I].Max.X > P.X - 64 && Box[I].Min.Y < P.Y + 64 && Box[I].Max.Y > P.Y - 64 && Box[I].Min.Z < P.Z + 64 && Box[I].Max.Z > P.Z - 100 && Away[I] != 1 && Away[I] != 2 && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 5) != "Grass")
+				Near[N++] = I + 1;
+		while (N < ArrayCount(Near)) Near[N++] = 0;
+	}
+	GetAxes(R, X, Y, Z); H = Abs(X.Z) * E.X + Abs(Y.Z) * E.Y + Abs(Z.Z) * E.Z; Gap = 8;
+	for (I = 0; I < ArrayCount(Near) && Near[I] > 0; I++)
+	{
+		N = Near[I] - 1;
+		if (P.X > Box[N].Min.X && P.X < Box[N].Max.X && P.Y > Box[N].Min.Y && P.Y < Box[N].Max.Y && Piece[N].MeshTrace(P, P - vect(0,0,1) * (H + 8), M, At) && M.Z > 0.5)
+			Gap = FMin(Gap, P.Z - H - At.Z + FMin((H + 8) * 0.1, 4)); // the engine gives the place a tenth of the way too early, at most four units
+	}
+	if (Gap > 4) return Gap - 8; // it still falls
+	return -Gap;
+}
+function Loosen(int I) // ponytail: takes things as upright boxes, also those that lie on their side
+{
+	local int K; local vector D;
+	for (K = 0; K < ArrayCount(T); K++)
+	{
+		if (K == I || !T[K].bLight || Broken[K] == 1) continue;
+		D = Now[K] - Now[I];
+		if (Abs(D.X) < T[I].E.X + T[K].E.X && Abs(D.Y) < T[I].E.Y + T[K].E.Y && D.Z > T[K].E.Z && D.Z < T[I].E.Z + T[K].E.Z + 4) Wake(K);
+	}
+}
+function Carry(int I, out vector P, out rotator R) // where something that belongs to it is now
+{
+	local vector X, Y, Z;
+	GetAxes(R, X, Y, Z); R = OrthoRotation(X >> Turn[I], Y >> Turn[I], Z >> Turn[I]); P = Now[I] + ((P - T[I].P) >> Turn[I]);
 }
 // A wall of the map stays in the way also when there is a hole in it. Who walks into that is taken to the other side, and so is what flies into it
 function Open(int I)

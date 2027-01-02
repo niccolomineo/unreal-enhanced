@@ -54,7 +54,7 @@ function Tick(float Delta)
 	for (K = 0; K < Parts; K++)
 	{
 		M = Mod.Piece[Part[K]]; P = Mod.A[Part[K]].P; R = rot(0,0,0); Carry(P, R);
-		M.SetLocation(P); M.SetRotation(R); M.bBlockNonZeroExtentTraces = Open == 0; M.SetCollision(true, false, Open == 0); // open, it holds nobody up, and nobody steps onto it: only shots meet it
+		M.SetLocation(P); M.SetRotation(R); if (M.Twin != None) M.Twin.Destroy(); M.bBlockNonZeroExtentTraces = Open == 0; M.SetCollision(true, false, Open == 0); // open, it holds nobody up, and nobody steps onto it: only shots meet it
 		Mod.Box[Part[K]] = M.GetBoundingBox(true);
 	}
 	if (Open == 1 && bLid && !bFound)

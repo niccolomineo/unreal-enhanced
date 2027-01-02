@@ -1,12 +1,12 @@
 // What a broken thing comes apart into: a board, a stave, a shard
 class EnhancedPart extends Actor;
 var bool bWood;
-var int Age;
+var int Age; var Enhanced Mod; var vector Size, There; var int Near[12];
 function Fly(vector Half, vector Speed, vector Spin)
 {
 	local PX_RigidBodyData Body; local PXC_BoxCollision Box;
-	Body = PX_RigidBodyData(PhysicsData); Box = PXC_BoxCollision(Body.CollisionShape);
-	Box.Extent.X = FMax(Half.X, 1); Box.Extent.Y = FMax(Half.Y, 1); Box.Extent.Z = FMax(Half.Z, 1);
+	Size = Half; Body = PX_RigidBodyData(PhysicsData); Box = PXC_BoxCollision(Body.CollisionShape);
+	Box.Extent.X = FMax(Half.X * 2, 1); Box.Extent.Y = FMax(Half.Y * 2, 1); Box.Extent.Z = FMax(Half.Z * 2, 1); // from side to side
 	Mass = FClamp(Half.X * Half.Y * Half.Z * 0.02, 2, 200);
 	if (bWood) Buoyancy = Mass * 1.4; else Buoyancy = Mass * 0.3;
 	Velocity = Speed; Body.AngularVelocity = Spin;
@@ -14,6 +14,7 @@ function Fly(vector Half, vector Speed, vector Spin)
 	SetPhysics(PHYS_RigidBody);
 	SetTimer(4 + FRand(), true);
 }
+function Tick(float Delta) { if (Physics == PHYS_RigidBody && Mod != None) PrePivot.Z = Mod.Settle(Location, Rotation, Size, There, Near); }
 function Timer() // once it lies still it is only a picture; later, when nobody looks, it goes
 {
 	Age++;

@@ -112,7 +112,11 @@ for f in facts:
     if f[0] == 'thing' and (f[1] in owners or int(f[4]) >= 0):
         mine = [q for q in facts if q[0] == 'part' and q[1] == f[1] and q[2] in have]
         number[f[1]] = len(things)
-        things.append('(Of=%s,Health=%s,Hole=%s,P=%s,E=%s,First=%d,Count=%d)' % (f[2], f[3], f[4], V(map(float, f[5:8])), V(map(float, f[8:11])), len(parts), len(mine)))
+        if f[11] == '1':  # how far its models reach: what the exporter says has room around it
+            b = [q for o in facts if o[0] == 'of' and o[1] == f[1] for n, q in room if n == o[2]]
+            lo, hi = [min(q[k] for q in b) for k in range(3)], [max(q[k+3] for q in b) for k in range(3)]
+            f[5:11] = ['%.1f' % ((u + v)/2) for u, v in zip(lo, hi)] + ['%.1f' % ((v - u)/2) for u, v in zip(lo, hi)]
+        things.append('(Of=%s,Health=%s,Hole=%s,P=%s,E=%s,First=%d,Count=%d,bLight=%s)' % (f[2], f[3], f[4], V(map(float, f[5:8])), V(map(float, f[8:11])), len(parts), len(mine), f[11] == '1'))
         for q in mine:
             n = list(map(float, q[3:18]))
             parts.append('(N="%s",P=%s,R=%s,H=%s,bRooted=%s,bWood=%s)' % (q[2], V(n[:3]), turn(n[3:6], n[6:9], n[9:12]), V(n[12:15]), q[18] == '1', q[19] == '1'))
@@ -144,7 +148,7 @@ row = 'A(%d)=(N="%s",P=(X=%g,Y=%g,Z=%g),T=%d,Lo=(X=%s,Y=%s,Z=%s),Hi=(X=%s,Y=%s,Z
 open(src+'Classes/EnhancedArt.uc', 'w').write('// The models of the mod and their light\nclass EnhancedArt extends Object;\n' + '\n'.join(execs) + '\n')
 open(code+'EnhancedPlaces.uc', 'w').write('''// Written by mod.py: what stands where in NyLeve's Falls, and which textures of the game it takes the place of
 class EnhancedPlaces extends Mutator;
-struct ThingIs { var int Of; var float Health; var int Hole; var vector P, E; var int First, Count; }; // Of: 0 wood, 1 clay, 2 staves, 3 stone. First, Count: of Q
+struct ThingIs { var int Of; var float Health; var int Hole; var vector P, E; var int First, Count; var bool bLight; }; // Of: 0 wood, 1 clay, 2 staves, 3 stone. First, Count: of Q. bLight: one can carry it
 struct PartIs { var string N; var vector P; var rotator R; var vector H; var bool bRooted, bWood; };
 struct BoleIs { var vector P; var float R, H; var int T; }; // trees, posts, round huts: one cannot walk through them
 struct BlockIs { var vector P, E; var int Yaw, T; }; // solid with flat sides: floors, steps, rails. E: half its size
@@ -166,6 +170,7 @@ var BoundingBox Box[%(pieces)d];
 var byte Away[%(pieces)d];      // 1 = broken, or a gap in a wall that still stands: never shown. 2 = moves about: always shown
 var float Health[%(things)d];
 var byte Broken[%(things)d];
+var vector Now[%(things)d]; var rotator Turn[%(things)d]; // where it is, and how it lies
 struct Place { var string N; var vector P; var int T; var vector Lo, Hi; }; // T: which thing it is part of, counted from 1. Lo, Hi: how far it reaches; the engine's own answer counts specks in the air
 var Place A[%(pieces)d];
 struct Which { var string From; var name N; }; // package and name: other packages have textures of the same name

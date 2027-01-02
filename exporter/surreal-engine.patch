@@ -3631,7 +3631,7 @@ index 00000000..f5fff46b
 +}
 diff --git a/SurrealEngine/Render/ModExport.cpp b/SurrealEngine/Render/ModExport.cpp
 new file mode 100644
-index 00000000..f3c69f5e
+index 00000000..7b3065d1
 --- /dev/null
 +++ b/SurrealEngine/Render/ModExport.cpp
 @@ -0,0 +1,1361 @@
@@ -4974,7 +4974,7 @@ index 00000000..f3c69f5e
 +		const NaturalPlants::Thing& thing = terrain.Plants.Things[t];
 +		char line[300];
 +		const vec3 c = thing.Box.center(), e = thing.Box.extents();
-+		snprintf(line, sizeof(line), "thing %zu %d %.1f %d %.1f %.1f %.1f %.1f %.1f %.1f\n", t, (int)thing.Of, thing.Health, thing.Hole, c.x, c.y, c.z, e.x, e.y, e.z);
++		snprintf(line, sizeof(line), "thing %zu %d %.1f %d %.1f %.1f %.1f %.1f %.1f %.1f %d\n", t, (int)thing.Of, thing.Health, thing.Hole, c.x, c.y, c.z, e.x, e.y, e.z, (int)thing.Light);
 +		list += line;
 +		for (size_t n = 0; n < thing.Parts.size(); n++)
 +		{
@@ -5840,10 +5840,10 @@ index 00000000..69a0e08c
 +}
 diff --git a/SurrealEngine/Render/NaturalCraft.h b/SurrealEngine/Render/NaturalCraft.h
 new file mode 100644
-index 00000000..3ba6fd94
+index 00000000..35163ee3
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalCraft.h
-@@ -0,0 +1,723 @@
+@@ -0,0 +1,734 @@
 +#pragma once
 +
 +#include "NaturalGround.h"
@@ -6550,6 +6550,17 @@ index 00000000..3ba6fd94
 +	bool Near = false; // and is only to be seen from near
 +
 +	float R(float lo = 0.0f, float hi = 1.0f) { return lo + (hi - lo) * Random(Chance); }
++	void Skip() { Chance = Chance * 1664525u + 1013904223u; } // as if something had been made
++	void Apart(int thing, const std::function<void()>& what) // a thing by itself: what comes after it looks as if it were not there
++	{
++		const uint32_t was = Chance;
++		const int whose = Thing;
++		Thing = thing;
++		Chance += (uint32_t)thing * 2654435761u;
++		what();
++		Chance = was;
++		Thing = whose;
++	}
 +	void Make(const vec3& at, UTexture* skin, const vec3& n, bool indoors, std::function<void(Craft&)> how)
 +	{
 +		Seed seed = { Seed::Made };
@@ -7964,10 +7975,10 @@ index 00000000..7c9bd83d
 +}
 diff --git a/SurrealEngine/Render/NaturalHome.cpp b/SurrealEngine/Render/NaturalHome.cpp
 new file mode 100644
-index 00000000..804e564f
+index 00000000..56491f8b
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalHome.cpp
-@@ -0,0 +1,483 @@
+@@ -0,0 +1,517 @@
 +#include "Precomp.h"
 +#include "NaturalCraft.h"
 +
@@ -8214,56 +8225,80 @@ index 00000000..804e564f
 +		{
 +			const vec3 m = at(-96.0f, -214.0f, deck + 0.4f);
 +			c.Mat(m, F, S, 26.0f, 18.0f);
++			for (int k = 0; k < 7; k++) { const vec3 b = m - F * (4.0f + 4.2f * (k % 3)) - S * (4.0f + 3.0f * (k / 3)) + Up * (k == 6 ? 4.2f : 1.5f); c.Grain = 0.02f; c.Beam(b - F * 1.4f, b + F * 1.4f, Up, 2.8f, 2.8f, vec3(0.0f)); c.Grain = 0.0f; const vec3 dye = k % 3 == 0 ? vec3(0.42f, 0.09f, 0.06f) : k % 3 == 1 ? vec3(0.10f, 0.19f, 0.30f) : vec3(0.50f, 0.34f, 0.09f); for (size_t v = c.To.Vertices.size() - 24; v < c.To.Vertices.size(); v++) { c.To.Vertices[v].Color = vec4(dye, 0.0f); c.To.Vertices[v].UV = c.Bare(0.9f); } }
++		});
++		site.Apart(Breaks(Thing::Wood, 8.0f, true), [&] { make(-100.0f, -215.0f, deck + 4.0f, nullptr, [=](Craft& c)
++		{
++			const vec3 m = at(-96.0f, -214.0f, deck + 0.4f);
 +			const vec3 top = m + F * 12.0f + S * 6.0f + Up * 1.2f, lean = Unit(Up + F * 0.9f);
 +			c.Turn({ vec4(top, 0.1f), vec4(top + lean * 1.6f, 2.0f), vec4(top + lean * 2.6f, 2.1f), vec4(top + lean * 3.2f, 0.5f), vec4(top + lean * 5.0f, 0.4f), vec4(top + lean * 5.1f, 0.1f) }, 14, Plain, vec3(0.45f, 0.10f, 0.05f));
-+			for (int k = 0; k < 7; k++) { const vec3 b = m - F * (4.0f + 4.2f * (k % 3)) - S * (4.0f + 3.0f * (k / 3)) + Up * (k == 6 ? 4.2f : 1.5f); c.Grain = 0.02f; c.Beam(b - F * 1.4f, b + F * 1.4f, Up, 2.8f, 2.8f, vec3(0.0f)); c.Grain = 0.0f; const vec3 dye = k % 3 == 0 ? vec3(0.42f, 0.09f, 0.06f) : k % 3 == 1 ? vec3(0.10f, 0.19f, 0.30f) : vec3(0.50f, 0.34f, 0.09f); for (size_t v = c.To.Vertices.size() - 24; v < c.To.Vertices.size(); v++) { c.To.Vertices[v].Color = vec4(dye, 0.0f); c.To.Vertices[v].UV = c.Bare(0.9f); } }
++		}); });
++		site.Apart(Breaks(Thing::Wood, 8.0f, true), [&] { make(-100.0f, -215.0f, deck + 4.0f, nullptr, [=](Craft& c)
++		{
++			const vec3 m = at(-96.0f, -214.0f, deck + 0.4f);
 +			c.Ball(m + F * 18.0f - S * 9.0f + Up * 3.6f, 2.9f, vec3(0.44f, 0.30f, 0.16f));
++		}); });
++		site.Apart(Breaks(Thing::Wood, 8.0f, true), [&] { make(-100.0f, -215.0f, deck + 4.0f, nullptr, [=](Craft& c)
++		{
++			const vec3 m = at(-96.0f, -214.0f, deck + 0.4f);
 +			const vec3 h = m - F * 15.0f + S * 10.0f + Up * 1.2f; // a boat with its sail
 +			c.Fold(8, 10, [=](float s, float t) { const float q = 2.0f * s - 1.0f, e = 2.0f * t - 1.0f; return h + F * (7.5f * q * (1.0f + 0.1f * e * e)) + S * (e * 2.6f * (1.0f - q * q * 0.95f)) + Up * (2.4f * e * e + 1.0f * q * q); }, [&](float, float) { return c.Bare(0.9f); }, [](float, float) { return vec3(0.26f, 0.15f, 0.07f); });
 +			c.Turn({ vec4(h, 0.3f), vec4(h + Up * 11.0f, 0.22f) }, 5, Plain, vec3(0.26f, 0.15f, 0.07f));
 +			c.Fold(5, 5, [=](float s, float t) { return h + Up * (10.5f - 7.5f * s) + F * (6.0f * s * (t - 0.35f) * 1.3f) + S * (1.3f * std::sin(3.14f * t) * s); }, [&](float, float) { return c.Bare(1.0f); }, [](float, float) { return vec3(0.55f, 0.50f, 0.40f); }, 5);
-+		});
-+		site.Thing = Breaks(Thing::Clay, 5.0f);
++		}); });
++		site.Thing = Breaks(Thing::Clay, 5.0f, true);
 +		site.Make(Candles[2], nullptr, Up, true, [=](Craft& c) { c.Candle(Candles[2] - Up * 12.5f, 5.0f, true); });
 +		site.Thing = -1;
++		Blocks.push_back({ at(-103.0f, -309.0f, deck + 7.3f), vec3(6.0f, 6.0f, 7.5f), 0.0f, -1 });
 +		make(-103.0f, -309.0f, deck + 8.0f, wood, [=](Craft& c) { const vec3 o = at(-103.0f, -309.0f, deck); c.Log(o, o + Up * 15.0f, 8.5f, OldOak); });
 +		Chest(site, at(-180.0f, -222.0f, deck), S, 16.0f, 8.0f, 13.0f, Oak * 0.75f, wood);
 +		make(-100.0f, -250.0f, 170.0f, nullptr, [=](Craft& c) { for (int i = 0; i < 6; i++) c.Herbs(at(-186.0f + 24.0f * i, -309.0f + 5.0f * (i % 2), 183.0f), i); });
 +		// Light for the evening
-+		site.Thing = Breaks(Thing::Clay, 8.0f); // what stands on the table: the table itself is of the map
-+		const int laid = site.Thing;
 +		for (int i = 0; i < 2; i++)
 +		{
 +			const vec3 flame = Candles[i];
++			site.Thing = Breaks(Thing::Clay, 5.0f, true);
 +			site.Make(flame, nullptr, Up, true, [=](Craft& c) { c.Candle(flame - Up * 13.5f, 6.0f, true); });
-+			site.Thing = i == 0 ? Breaks(Thing::Clay, 5.0f) : laid;
++			site.Thing = -1;
 +		}
-+		make(-8.0f, 200.0f, 44.0f, nullptr, [=](Craft& c) // the table is laid
++		// The table is laid; the table itself is of the map
++		auto dish = [=](Craft& c, float f, float s, float r, const vec3& color) { const vec3 o = at(f, s, 37.2f); c.Turn({ vec4(o, r * 0.5f), vec4(o + Up * 0.8f, r * 0.8f), vec4(o + Up * 1.8f, r), vec4(o + Up * 1.4f, r * 0.9f), vec4(o + Up * 0.7f, r * 0.6f), vec4(o + Up * 0.7f, 0.1f) }, 20, Plain, color, 0.12f); };
++		auto bowl = [=](Craft& c, float f, float s, float r, const vec3& color, const vec3& soup) { const vec3 o = at(f, s, 37.2f); c.Turn({ vec4(o, r * 0.45f), vec4(o + Up * (r * 0.3f), r * 0.85f), vec4(o + Up * (r * 0.75f), r), vec4(o + Up * (r * 0.74f), r * 0.88f), vec4(o + Up * (r * 0.5f), r * 0.78f) }, 20, Plain, color, 0.15f); c.Disc(o + Up * (r * 0.52f), Up, r * 0.8f, soup, soup * 0.6f, 18); };
++		site.Apart(Breaks(Thing::Clay, 5.0f, true), [&] { make(-48.0f, 158.0f, 39.0f, nullptr, [=](Craft& c)
 +		{
-+			auto dish = [&](float f, float s, float r, const vec3& color) { const vec3 o = at(f, s, 37.2f); c.Turn({ vec4(o, r * 0.5f), vec4(o + Up * 0.8f, r * 0.8f), vec4(o + Up * 1.8f, r), vec4(o + Up * 1.4f, r * 0.9f), vec4(o + Up * 0.7f, r * 0.6f), vec4(o + Up * 0.7f, 0.1f) }, 20, Plain, color, 0.12f); };
-+			auto bowl = [&](float f, float s, float r, const vec3& color, const vec3& soup) { const vec3 o = at(f, s, 37.2f); c.Turn({ vec4(o, r * 0.45f), vec4(o + Up * (r * 0.3f), r * 0.85f), vec4(o + Up * (r * 0.75f), r), vec4(o + Up * (r * 0.74f), r * 0.88f), vec4(o + Up * (r * 0.5f), r * 0.78f) }, 20, Plain, color, 0.15f); c.Disc(o + Up * (r * 0.52f), Up, r * 0.8f, soup, soup * 0.6f, 18); };
-+			bowl(-48.0f, 158.0f, 3.5f, vec3(0.20f, 0.11f, 0.055f), vec3(0.22f, 0.10f, 0.03f));
-+			bowl(-22.0f, 146.0f, 3.1f, Clay, vec3(0.20f, 0.13f, 0.05f));
++			bowl(c, -48.0f, 158.0f, 3.5f, vec3(0.20f, 0.11f, 0.055f), vec3(0.22f, 0.10f, 0.03f));
 +			c.Turn({ vec4(at(-43.5f, 154.0f, 40.9f), 0.22f), vec4(at(-49.0f, 158.8f, 39.0f), 0.25f), vec4(at(-50.0f, 159.6f, 38.8f), 0.6f) }, 6, Plain, vec3(0.22f, 0.13f, 0.07f)); // a spoon in it
-+			dish(-34.0f, 192.0f, 6.6f, vec3(0.24f, 0.15f, 0.08f));
++		}); });
++		site.Apart(Breaks(Thing::Clay, 5.0f, true), [&] { make(-22.0f, 146.0f, 39.0f, nullptr, [=](Craft& c)
++		{
++			bowl(c, -22.0f, 146.0f, 3.1f, Clay, vec3(0.20f, 0.13f, 0.05f));
++		}); });
++		site.Apart(Breaks(Thing::Wood, 5.0f, true), [&] { make(-34.0f, 192.0f, 39.0f, nullptr, [=](Craft& c)
++		{
++			dish(c, -34.0f, 192.0f, 6.6f, vec3(0.24f, 0.15f, 0.08f));
 +			{
 +				const vec3 a = at(-39.0f, 189.0f, 40.4f), b = at(-30.0f, 194.5f, 40.4f); // bread, and what was cut from it
 +				c.Turn({ vec4(a, 0.3f), vec4(mix(a, b, 0.08f), 1.7f), vec4(mix(a, b, 0.3f), 2.6f), vec4(mix(a, b, 0.6f), 2.7f), vec4(mix(a, b, 0.8f), 2.5f), vec4(mix(a, b, 0.801f), 0.1f) }, 14, Plain, vec3(0.42f, 0.21f, 0.075f), 0.25f);
 +				c.Disc(mix(a, b, 0.805f), Unit(b - a), 2.4f, vec3(0.72f, 0.56f, 0.34f), vec3(0.62f, 0.44f, 0.24f), 14);
 +				c.Turn({ vec4(at(-25.5f, 199.5f, 37.3f), 0.1f), vec4(at(-25.5f, 199.5f, 37.3f), 2.4f), vec4(at(-25.5f, 199.5f, 38.0f), 2.4f), vec4(at(-25.5f, 199.5f, 38.0f), 0.1f) }, 14, Plain, vec3(0.70f, 0.53f, 0.32f));
 +			}
-+			for (int i = 0; i < 6; i++) c.Ball(at(32.0f + 3.5f * (i % 3) + (i > 3 ? 1.7f : 0.0f), 206.0f + 3.4f * (i / 3), 38.8f + (i == 5 ? 2.3f : 0.0f)), c.R(1.5f, 1.8f), mix(vec3(0.42f, 0.07f, 0.03f), vec3(0.36f, 0.30f, 0.05f), c.R()));
-+			for (const vec2& p : { vec2(-60.0f, 178.0f), vec2(-6.0f, 206.0f) }) // cups
-+			{
++		}); });
++		for (int i = 0; i < 6; i++) site.Apart(Breaks(Thing::Wood, 5.0f, true), [&] { make(34.0f, 208.0f, 40.0f, nullptr, [=](Craft& c) { c.Ball(at(32.0f + 3.5f * (i % 3) + (i > 3 ? 1.7f : 0.0f), 206.0f + 3.4f * (i / 3), 38.8f + (i == 5 ? 2.3f : 0.0f)), c.R(1.5f, 1.8f), mix(vec3(0.42f, 0.07f, 0.03f), vec3(0.36f, 0.30f, 0.05f), c.R())); }); });
++		for (const vec2& p : { vec2(-60.0f, 178.0f), vec2(-6.0f, 206.0f) }) // cups
++		site.Apart(Breaks(Thing::Clay, 5.0f, true), [&] { make(p.x, p.y, 39.0f, nullptr, [=](Craft& c)
++		{
 +				const vec3 o = at(p.x, p.y, 37.2f);
 +				c.Turn({ vec4(o, 1.4f), vec4(o + Up * 2.4f, 1.75f), vec4(o + Up * 4.2f, 1.65f), vec4(o + Up * 4.1f, 1.4f), vec4(o + Up * 2.7f, 1.45f), vec4(o + Up * 2.7f, 0.1f) }, 12, Plain, Clay * c.R(0.6f, 1.0f), 0.05f);
-+			}
++		}); });
++		site.Apart(Breaks(Thing::Wood, 5.0f, true), [&] { make(-20.0f, 182.0f, 39.0f, nullptr, [=](Craft& c)
++		{
 +			c.Turn({ vec4(at(-27.0f, 186.0f, 37.6f), 0.4f), vec4(at(-23.0f, 183.0f, 37.6f), 0.45f) }, 6, Plain, vec3(0.16f, 0.09f, 0.05f)); // a knife
 +			c.Beam(at(-23.0f, 183.0f, 37.5f), at(-16.5f, 178.2f, 37.5f), Up, 1.0f, 0.2f, vec3(0.3f, 0.31f, 0.33f));
-+		});
++		}); });
++		site.Skip();
 +		auto pot = [&](float f, float s, float size, const vec3& tint, int shape) // over the hearth
 +		{
-+			site.Thing = Breaks(Thing::Clay, 5.0f);
++			site.Thing = Breaks(Thing::Clay, 5.0f, true);
 +			make(f, s, 95.0f, rock, [=](Craft& c) { c.Pot(at(f, s, 88.0f), size, tint, shape); });
 +			site.Thing = -1;
 +		};
@@ -8303,18 +8338,20 @@ index 00000000..804e564f
 +		});
 +		site.Thing = -1;
 +		// Sacks, and a basket of roots
-+		for (const vec3& p : { vec3(166.0f, -292.0f, 10.0f), vec3(165.0f, -269.0f, 9.0f) }) solid(p.x, p.y, p.z, 20.0f);
-+		make(160.0f, -276.0f, 14.0f, cloth, [=](Craft& c)
-+		{
-+			for (const vec3& p : { vec3(166.0f, -292.0f, 10.8f), vec3(165.0f, -269.0f, 9.6f) })
++		for (const vec3& p : { vec3(166.0f, -292.0f, 10.8f), vec3(165.0f, -269.0f, 9.6f) })
++			site.Apart(Breaks(Thing::Wood, 1e5f, true), [&]
 +			{
-+				const vec3 foot = at(p.x, p.y, 0.0f), lean = Unit(Up + F * 0.18f);
-+				const float r = p.z;
-+				c.Turn({ vec4(foot, r * 0.7f), vec4(foot + lean * (r * 0.15f), r), vec4(foot + lean * (r * 0.9f), r * 1.06f), vec4(foot + lean * (r * 1.6f), r * 0.8f), vec4(foot + lean * (r * 2.0f), r * 0.32f), vec4(foot + lean * (r * 2.12f), r * 0.28f), vec4(foot + lean * (r * 2.5f), r * 0.52f), vec4(foot + lean * (r * 2.45f), r * 0.1f) }, 18, vec4(0.0f, 1.0f, 0.0f, 0.012f), vec3(1.0f, 0.85f, 0.62f), 1.6f);
-+				c.Turn({ vec4(foot + lean * (r * 2.0f), r * 0.36f), vec4(foot + lean * (r * 2.1f), r * 0.36f) }, 10, Plain, Hemp * 0.7f);
-+			}
-+		});
-+		site.Thing = Breaks(Thing::Wood, 8.0f);
++				solid(p.x, p.y, p.z - 0.7f, 20.0f);
++				make(p.x, p.y, 14.0f, cloth, [=](Craft& c)
++				{
++					const vec3 foot = at(p.x, p.y, 0.0f), lean = Unit(Up + F * 0.18f);
++					const float r = p.z;
++					c.Turn({ vec4(foot, r * 0.7f), vec4(foot + lean * (r * 0.15f), r), vec4(foot + lean * (r * 0.9f), r * 1.06f), vec4(foot + lean * (r * 1.6f), r * 0.8f), vec4(foot + lean * (r * 2.0f), r * 0.32f), vec4(foot + lean * (r * 2.12f), r * 0.28f), vec4(foot + lean * (r * 2.5f), r * 0.52f), vec4(foot + lean * (r * 2.45f), r * 0.1f) }, 18, vec4(0.0f, 1.0f, 0.0f, 0.012f), vec3(1.0f, 0.85f, 0.62f), 1.6f);
++					c.Turn({ vec4(foot + lean * (r * 2.0f), r * 0.36f), vec4(foot + lean * (r * 2.1f), r * 0.36f) }, 10, Plain, Hemp * 0.7f);
++				});
++			});
++		site.Skip();
++		site.Thing = Breaks(Thing::Wood, 8.0f, true);
 +		make(166.0f, -128.0f, 10.0f, nullptr, [=](Craft& c)
 +		{
 +			const vec3 foot = at(166.0f, -128.0f, 0.0f);
@@ -8360,13 +8397,13 @@ index 00000000..804e564f
 +		for (int i = 0; i < 17; i++) { const float f = -146.0f + 3.1f * i + (i / 5) * 3.5f; const bool across = i % 5 == 4; c.Turn({ vec4(at(across ? f - 14.0f : f, -318.0f, deck + (across ? 43.0f : 49.0f)), 0.28f), vec4(at(across ? f + 1.0f : f + c.R(-0.7f, 0.7f), -318.0f, deck + (across ? 48.5f : 42.0f)), 0.22f) }, 4, Plain, vec3(0.26f, 0.26f, 0.24f)); } // the days, scratched in the wall
 +		c.Candle(at(-146.0f, -300.0f, deck), 1.6f, false);
 +	});
++	site.Apart(Breaks(Thing::Wood, 45.0f, true), [&] { make(-13.0f, 87.0f, 20.0f, wood, [=](Craft& c) { trunk(c, at(-26.0f, 74.0f, 19.0f), at(0.0f, 100.0f, 19.0f), 19.5f); }); }); // a stool that was kicked over
 +	site.Thing = Breaks(Thing::Wood, 30.0f);
 +	make(66.0f, 310.0f, 70.0f, wood, [=](Craft& c)
 +	{
 +		c.Beam(at(146.0f, 313.0f, 64.0f), at(-14.0f, 313.0f, 64.0f), Up, 13.0f, 1.8f, timber);
 +		for (float f : { 6.0f, 126.0f }) c.Beam(at(f, 317.0f, 53.0f), at(f, 308.0f, 63.0f), F, 3.0f, 3.0f, timber * 0.8f);
 +		c.Beam(at(146.0f, 313.0f, 90.0f), at(16.0f, 296.0f, 3.0f), Unit(Up + F * 0.7f), 13.0f, 1.8f, timber * 0.9f); // this one came down
-+		trunk(c, at(-26.0f, 74.0f, 19.0f), at(0.0f, 100.0f, 19.0f), 19.5f); // a stool that was kicked over
 +		for (int i = 0; i < 7; i++) c.Beam(at(c.R(-120.0f, -40.0f), c.R(250.0f, 300.0f), 2.0f + i), at(c.R(-190.0f, -120.0f), c.R(200.0f, 300.0f), 2.0f + c.R(0.0f, 14.0f)), Unit(Up + Scatter(c.Chance) * 0.4f), c.R(5.0f, 10.0f), 2.2f, timber * c.R(0.7f, 1.1f));
 +	});
 +	site.Thing = -1;
@@ -8386,16 +8423,24 @@ index 00000000..804e564f
 +	shards(64.0f, 286.0f, 0.0f, 34.0f, 34);
 +	shards(-134.0f, 60.0f, 8.0f, 20.0f, 12);
 +	shards(24.0f, 236.0f, 37.2f, 14.0f, 9);
-+	site.Thing = Breaks(Thing::Clay, 5.0f);
-+	make(110.0f, 306.0f, 70.0f, rock, [=](Craft& c)
++	site.Apart(Breaks(Thing::Clay, 5.0f, true), [&] { make(118.0f, 312.0f, 70.0f, rock, [=](Craft& c)
 +	{
 +		c.Pot(at(118.0f, 312.0f, 65.0f), 12.0f, Clay, 0);
++	}); });
++	site.Apart(Breaks(Thing::Clay, 5.0f, true), [&] { make(94.0f, 313.0f, 70.0f, rock, [=](Craft& c)
++	{
 +		c.Pot(at(94.0f, 313.0f, 65.0f), 9.0f, vec3(0.28f, 0.26f, 0.2f), 1);
++	}); });
++	site.Apart(Breaks(Thing::Clay, 5.0f, true), [&] { make(-160.0f, 60.0f, 94.0f, rock, [=](Craft& c)
++	{
 +		c.Pot(at(-160.0f, 60.0f, 88.0f), 14.0f, Clay * 0.7f, 2);
++	}); });
++	site.Apart(Breaks(Thing::Clay, 5.0f, true), [&] { make(34.0f, 265.0f, 6.0f, rock, [=](Craft& c)
++	{
 +		const vec3 o = at(30.0f, 262.0f, 6.0f), x = Unit(F + S * 0.6f); // one that rolled away whole
 +		c.Turn({ vec4(o, 3.6f), vec4(o + x * 2.0f, 5.6f), vec4(o + x * 6.0f, 7.0f), vec4(o + x * 10.0f, 5.6f), vec4(o + x * 12.5f, 3.4f), vec4(o + x * 14.0f, 4.2f), vec4(o + x * 13.6f, 3.3f), vec4(o + x * 8.0f, 2.6f) }, 16, vec4(0.0f, 1.0f, 0.0f, 0.011f), Clay * 4.0f, 0.3f);
-+	});
-+	site.Thing = -1;
++	}); });
++	site.Skip();
 +	const float webs[4][5] = { { -199.0f, 319.0f, 1.0f, -1.0f, 46.0f }, { 183.0f, 319.0f, -1.0f, -1.0f, 52.0f }, { 183.0f, -319.0f, -1.0f, 1.0f, 40.0f }, { -199.0f, -319.0f, 1.0f, 1.0f, 50.0f } };
 +	for (const auto& web : webs) // spiders took the corners
 +		make(web[0] + web[2] * 20.0f, web[1] + web[3] * 20.0f, 165.0f, nullptr, [=](Craft& c)
@@ -8453,10 +8498,10 @@ index 00000000..804e564f
 +}
 diff --git a/SurrealEngine/Render/NaturalMine.cpp b/SurrealEngine/Render/NaturalMine.cpp
 new file mode 100644
-index 00000000..829845b6
+index 00000000..83808813
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalMine.cpp
-@@ -0,0 +1,896 @@
+@@ -0,0 +1,903 @@
 +#include "Precomp.h"
 +#include "NaturalCraft.h"
 +#include "Engine.h"
@@ -9240,13 +9285,16 @@ index 00000000..829845b6
 +				{
 +					tool(c, foot - way * 9.0f, face - way * 7.0f + Up * 42.0f, n, true);
 +					tool(c, foot + way * 6.0f - n * 3.0f, face + way * 8.0f + Up * 48.0f, n, false);
-+					const vec3 b = foot + way * 25.0f + n * 4.0f;
++				});
++				const vec3 b = foot + way * 25.0f + n * 4.0f;
++				site.Apart(Breaks(Thing::Wood, 1e5f, true), [&] { site.Make(b + Up * 6.0f, rust, Up, inside, [=](Craft& c)
++				{
 +					c.Metal = 0.5f;
 +					c.Turn({ vec4(b, 0.1f), vec4(b, 4.5f), vec4(b + Up * 10.4f, 6.4f), vec4(b + Up * 11.0f, 6.9f), vec4(b + Up * 11.5f, 6.6f), vec4(b + Up * 10.4f, 6.0f), vec4(b + Up * 2.0f, 4.5f), vec4(b + Up * 2.0f, 0.1f) }, 18, round, steel);
 +					std::vector<vec4> handle;
 +					for (int k = 0; k <= 8; k++) handle.push_back(vec4(b + Up * (10.4f - 4.0f * std::sin(k * 0.3927f)) + way * (std::cos(k * 0.3927f) * 6.6f) + n * (std::sin(k * 0.3927f) * 6.0f), 0.25f));
 +					c.Turn(handle, 5, Plain, rivet);
-+				});
++				}); });
 +			}
 +			else if (chance < 0.70f) // what was dug
 +				site.Make(p + Up * 14.0f, stones, n, inside, [=](Craft& c)
@@ -9316,24 +9364,29 @@ index 00000000..829845b6
 +				}, [&](float, float) { return c.Bare(0.9f); }, [=](float a, float b) { return tint * (0.85f + 0.25f * NaturalRock::Noise(vec3(a * 5.0f, b * 5.0f, from.z))); });
 +			});
 +		else if (chance < 0.7f)
++		{
 +			site.Make(at + Up * 6.0f, rust, Up, true, [=](Craft& c) // a coil of rope, a tin, a hammer
 +			{
 +				rope(c, at + x * c.R(-24.0f, 4.0f) + y * c.R(-20.0f, 20.0f) + Up * 1.3f, c.R(9.0f, 13.0f));
-+				const vec3 o = at + x * 34.0f + y * c.R(-26.0f, 26.0f) + Up * 1.3f;
++			});
++			site.Apart(Breaks(Thing::Wood, 1e5f, true), [&] { const vec3 o = at + x * 34.0f + y * site.R(-26.0f, 26.0f) + Up * 1.3f; site.Make(o + Up * 4.0f, rust, Up, true, [=](Craft& c)
++			{
 +				c.Metal = 0.5f;
 +				c.Turn({ vec4(o, 0.1f), vec4(o, 3.7f), vec4(o + Up * 0.6f, 3.9f), vec4(o + Up * 8.0f, 3.9f), vec4(o + Up * 8.4f, 3.6f), vec4(o + Up * 8.1f, 0.1f) }, 16, round, dyes(c));
++			}); });
++			site.Apart(Breaks(Thing::Wood, 1e5f, true), [&] { site.Make(at - x * 30.0f - y * 34.0f + Up * 4.0f, rust, Up, true, [=](Craft& c)
++			{
 +				const vec3 a = at - x * 30.0f - y * 34.0f + Up * 2.4f, b = a + x * 14.0f + y * 5.0f, w = Unit(cross(b - a, Up));
 +				c.Metal = 0.0f;
 +				c.Pole(a, b, 0.7f, 0.6f, Oak);
 +				c.Metal = 0.6f;
 +				c.Beam(b - w * 3.0f, b + w * 3.0f, Up, 2.0f, 2.0f, worn);
-+			});
++			}); });
++		}
 +		else
 +		{
-+			site.Thing = Breaks(Thing::Wood, 30.0f);
-+			site.Make(at + Up * 20.0f, wood, Up, true, [=](Craft& c) // smaller ones of wood
-+			{
-+				for (int k = 0; k < 2; k++)
++			for (int k = 0; k < 2; k++) // smaller ones of wood
++				site.Apart(Breaks(Thing::Wood, 30.0f, true), [&] { site.Make(at + x * (k ? 28.0f : -18.0f) + Up * 20.0f, wood, Up, true, [=](Craft& c)
 +				{
 +					const float turn = c.R(-0.5f, 0.5f), size = k ? 13.0f : 18.0f, tall = k ? 17.0f : 25.0f;
 +					const vec3 u = Unit(x + y * turn), v = cross(Up, u), o = at + x * (k ? 28.0f : -18.0f) + y * c.R(-22.0f, 22.0f) + Up * 1.0f, tint = Oak * c.R(0.7f, 1.0f);
@@ -9346,9 +9399,8 @@ index 00000000..829845b6
 +						}
 +					for (int i = 0; i < 4; i++) c.Beam(o - u * (size + 0.6f) + v * (size * (0.5f * i - 0.75f)) + Up * tall, o + u * (size + 0.6f) + v * (size * (0.5f * i - 0.75f)) + Up * tall, Up, size * 0.5f - 0.5f, 1.3f, tint * 1.05f);
 +					for (float e : { -1.0f, 1.0f }) for (float g : { -1.0f, 1.0f }) c.Beam(o + u * (e * (size + 0.8f)) + v * (g * (size - 2.0f)), o + u * (e * (size + 0.8f)) + v * (g * (size - 2.0f)) + Up * tall, u * e, 4.0f, 1.4f, tint * 0.75f);
-+				}
-+			});
-+			site.Thing = -1;
++				}); });
++			site.Skip();
 +		}
 +	}
 +	fprintf(stderr, "Remaster: the mine has %zu sides, %zu seams, %d lamp-posts, %d edges of steel, %d girders, %d runs of pipes, %d things left there\n", sides.size(), seams.size(), posts, irons, girders, runs, left);
@@ -10086,10 +10138,10 @@ index 00000000..5175f96a
 +}
 diff --git a/SurrealEngine/Render/NaturalPlants.h b/SurrealEngine/Render/NaturalPlants.h
 new file mode 100644
-index 00000000..d48f441d
+index 00000000..a0069080
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalPlants.h
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,184 @@
 +#pragma once
 +
 +#include "Math/vec.h"
@@ -10154,6 +10206,7 @@ index 00000000..d48f441d
 +		float Health;                // as the scripts count damage
 +		bool Gone = false;
 +		int Hole = -1;               // that it leaves in a wall
++		bool Light = false;          // one can pick it up and carry it
 +		BBox Box;
 +		std::vector<int> Clumps;
 +		std::vector<Part> Parts;
@@ -10231,7 +10284,7 @@ index 00000000..d48f441d
 +	void Trunk(const std::vector<vec4>& path, const Skin& skin, const vec4& across, const vec4& along, float relief, int sides = 28, int rows = 120, bool lying = false);
 +
 +	void Overgrow(const TerrainRefine& terrain);
-+	int Breaks(Thing::Stuff of, float health) { Things.push_back({ of, health }); return (int)Things.size() - 1; } // what is made next: for Site::Thing
++	int Breaks(Thing::Stuff of, float health, bool light = false) { Things.push_back({ of, health }); Things.back().Light = light; return (int)Things.size() - 1; } // what is made next: for Site::Thing
 +	std::vector<Part> Shatter(Thing::Stuff of, const Ground& ground, const Seed& seed) const;
 +	void Break(int which);
 +	void Weaken(const TerrainRefine& terrain, Site& site);
@@ -12556,10 +12609,10 @@ index 00000000..3ea70d47
 +};
 diff --git a/SurrealEngine/Render/NaturalVillage.cpp b/SurrealEngine/Render/NaturalVillage.cpp
 new file mode 100644
-index 00000000..b660eb4e
+index 00000000..011551b6
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalVillage.cpp
-@@ -0,0 +1,1075 @@
+@@ -0,0 +1,1080 @@
 +#include "Precomp.h"
 +#include "NaturalCraft.h"
 +#include "Engine.h"
@@ -12807,9 +12860,10 @@ index 00000000..b660eb4e
 +				c.Beam(m - u * half, m + u * half, Up, 11.0f, 1.8f, tint * 1.1f);
 +				for (float e : { -0.75f, 0.75f }) c.Pole(m + u * (half * e) - inward(w) * 5.0f - Up * 9.0f, m + u * (half * e) + inward(w) * 4.0f - Up * 1.0f, 1.2f, 1.0f, tint);
 +			});
-+			site.Thing = Breaks(Thing::Clay, 5.0f);
-+			within(m + Up * 5.0f, mud, [=](Craft& c) { for (int i = 0; i < things; i++) c.Pot(m + u * (half * (1.8f * (i + 0.5f) / things - 0.9f) + c.R(-1.0f, 1.0f)) + Up * 0.9f, c.R(6.0f, 11.0f), mix(Clay, vec3(0.28f, 0.26f, 0.2f), c.R()), (int)c.R(0.0f, 3.0f)); });
-+			site.Thing = -1;
++			Blocks.push_back({ m, vec3(half, 5.5f, 0.9f), door + w + 1.5707963f, -1 });
++			for (int i = 0; i < things; i++)
++				site.Apart(Breaks(Thing::Clay, 5.0f, true), [&] { const vec3 o = m + u * (half * (1.8f * (i + 0.5f) / things - 0.9f)) + Up * 0.9f; within(o + Up * 4.0f, mud, [=](Craft& c) { c.Pot(o + u * c.R(-1.0f, 1.0f), c.R(6.0f, 11.0f), mix(Clay, vec3(0.28f, 0.26f, 0.2f), c.R()), (int)c.R(0.0f, 3.0f)); }); });
++			site.Skip();
 +		};
 +		auto sleeper = [&](float w, float q, const vec3& dye) // a bed on the floor, along the wall
 +		{
@@ -12821,7 +12875,7 @@ index 00000000..b660eb4e
 +				c.Blanket(m + u * 9.0f + Up * 5.5f, u, v, 32.0f, 18.5f, 5.0f, [=](float, float t) { const float band = t * 7.0f - std::floor(t * 7.0f); return band < 0.3f ? dye : band < 0.42f ? dye * 0.45f : vec3(0.95f, 0.80f, 0.58f); });
 +			});
 +		};
-+		auto seat = [&](const vec3& p) { const vec3 m = at(p); within(m + Up * 8.0f, wood, [=](Craft& c) { c.Log(m - Up * 2.0f, m + Up * 17.0f, 8.0f, tint); }); solid(m, 7.5f, 17.0f); };
++		auto seat = [&](const vec3& p) { const vec3 m = at(p); site.Thing = Breaks(Thing::Wood, 45.0f, true); within(m + Up * 8.0f, wood, [=](Craft& c) { c.Log(m - Up * 0.2f, m + Up * 17.0f, 8.0f, tint); }); solid(m, 7.5f, 17.0f); site.Thing = -1; };
 +		within(foot + Up * (tall + 10.0f), nullptr, [=](Craft& c) { c.HutRoof(foot, r + 34.0f, in, eaves, tip, tone); });
 +		within(foot + o * in + Up * 66.0f, wood, [=](Craft& c) { c.Window(foot + o * (in - 2.0f) + Up * 66.0f, o * -1.0f, Up, tint, false); for (size_t v = c.To.Vertices.size() - 4; v < c.To.Vertices.size(); v++) c.To.Vertices[v].Color = vec4(0.20f, 0.25f, 0.33f, -2.0f); });
 +		if (trade == 0) // the potter
@@ -12858,14 +12912,13 @@ index 00000000..b660eb4e
 +			shelf(1.95f, 25.0f, 44.0f, 5); shelf(1.95f, 25.0f, 68.0f, 6); shelf(-2.45f, 22.0f, 56.0f, 5);
 +			const vec3 heap = at(P(-0.95f, in - 20.0f, 0.0f));
 +			within(heap + Up * 6.0f, mud, [=](Craft& c) { c.Turn({ vec4(heap - Up * 2.0f, 19.0f), vec4(heap + Up * 5.0f, 16.0f), vec4(heap + Up * 11.0f, 9.0f), vec4(heap + Up * 14.0f, 0.5f) }, 20, vec4(0.0f, 1.0f, 0.0f, 1.0f / 150.0f), vec3(1.5f, 1.05f, 0.75f), 4.0f); });
-+			site.Thing = Breaks(Thing::Clay, 8.0f);
-+			const vec3 jars = at(P(2.55f, in - 15.0f, 0.0f));
-+			solid(jars, 9.0f, 24.0f);
-+			within(jars + Up * 8.0f, mud, [=](Craft& c) { c.Pot(jars, 24.0f, Clay, 0); c.Pot(jars + along(2.55f) * -16.0f, 17.0f, Clay * 0.8f, 2); });
-+			site.Thing = Breaks(Thing::Clay, 5.0f);
++			const vec3 jars = at(P(2.55f, in - 15.0f, 0.0f)), other = jars + along(2.55f) * -16.0f;
++			site.Apart(Breaks(Thing::Clay, 8.0f, true), [&] { solid(jars, 9.0f, 24.0f); within(jars + Up * 8.0f, mud, [=](Craft& c) { c.Pot(jars, 24.0f, Clay, 0); }); });
++			site.Apart(Breaks(Thing::Clay, 8.0f, true), [&] { within(other + Up * 8.0f, mud, [=](Craft& c) { c.Pot(other, 17.0f, Clay * 0.8f, 2); }); });
++			site.Skip();
 +			const vec3 rows = at(P(0.9f, in - 32.0f, 0.0f)), ru = along(0.9f), rv = inward(0.9f);
-+			within(rows + Up * 3.0f, nullptr, [=](Craft& c) { for (int i = 0; i < 8; i++) { const vec3 b = rows + ru * (8.5f * (i % 4) - 13.0f) + rv * (8.5f * (i / 4)) + Up * 0.4f; c.Turn({ vec4(b, 1.6f), vec4(b + Up * 1.2f, 2.8f), vec4(b + Up * 2.8f, 3.4f), vec4(b + Up * 2.6f, 3.0f), vec4(b + Up * 0.8f, 0.1f) }, 14, Plain, mix(Clay, vec3(0.20f, 0.14f, 0.10f), c.R()), 0.08f); } }); // bowls that dry
-+			site.Thing = -1;
++			for (int i = 0; i < 8; i++) site.Apart(Breaks(Thing::Clay, 5.0f, true), [&] { const vec3 b = rows + ru * (8.5f * (i % 4) - 13.0f) + rv * (8.5f * (i / 4)) + Up * 0.4f; within(b + Up * 2.0f, nullptr, [=](Craft& c) { c.Turn({ vec4(b, 1.6f), vec4(b + Up * 1.2f, 2.8f), vec4(b + Up * 2.8f, 3.4f), vec4(b + Up * 2.6f, 3.0f), vec4(b + Up * 0.8f, 0.1f) }, 14, Plain, mix(Clay, vec3(0.20f, 0.14f, 0.10f), c.R()), 0.08f); }); }); // bowls that dry
++			site.Skip();
 +		}
 +		else if (trade == 1) // the healer
 +		{
@@ -12886,19 +12939,25 @@ index 00000000..b660eb4e
 +				c.Turn({ vec4(sun - v * 0.8f, 0.1f), vec4(sun - v * 0.8f, 9.0f), vec4(sun, 9.4f), vec4(sun + v * 1.0f, 8.4f), vec4(sun + v * 2.2f, 4.0f), vec4(sun + v * 2.6f, 0.1f) }, 24, Plain, gold);
 +				for (int i = 0; i < 12; i++) { const float q = i * 0.5235988f; const vec3 ray = u * std::cos(q) + Up * std::sin(q); c.Turn({ vec4(sun + ray * 10.0f, 1.5f), vec4(sun + ray * (i % 2 ? 15.0f : 18.5f), 0.15f) }, 6, Plain, gold * 0.9f); }
 +				c.Turn({ vec4(k - v * 7.0f + Up * 30.5f, 4.0f), vec4(k - v * 7.0f + Up * 32.0f, 3.6f), vec4(k - v * 7.0f + Up * 40.5f, 0.8f) }, 10, Plain, gold * 0.6f);
-+				for (float e : { -21.0f, -14.0f, 17.0f, 23.0f }) c.Candle(k + u * e + v * 2.0f + Up * 30.5f, c.R(3.5f, 7.0f), true);
-+				const vec3 b = k + v * 5.0f + Up * 30.5f;
-+				c.Turn({ vec4(b, 2.5f), vec4(b + Up * 1.4f, 4.6f), vec4(b + Up * 3.0f, 5.6f), vec4(b + Up * 2.8f, 5.1f), vec4(b + Up * 1.2f, 0.1f) }, 18, Plain, Clay);
-+				for (int i = 0; i < 7; i++) c.Ball(b + u * (2.8f * std::cos(i * 1.05f)) * (i ? 1.0f : 0.0f) + v * (2.8f * std::sin(i * 1.05f)) * (i ? 1.0f : 0.0f) + Up * (i ? 3.2f : 4.8f), 1.55f, mix(vec3(0.42f, 0.07f, 0.03f), vec3(0.36f, 0.30f, 0.05f), c.R()));
 +			});
 +			site.Thing = -1;
++			Blocks.push_back({ k + Up * 28.0f, vec3(29.0f, 11.5f, 2.5f), door + back + 1.5707963f, -1 });
++			for (float e : { -21.0f, -14.0f, 17.0f, 23.0f }) site.Apart(Breaks(Thing::Clay, 5.0f, true), [&] { const vec3 o = k + u * e + v * 2.0f + Up * 30.5f; within(o + Up * 3.0f, nullptr, [=](Craft& c) { c.Candle(o, c.R(3.5f, 7.0f), true); }); });
++			const vec3 b = k + v * 5.0f + Up * 30.5f;
++			site.Apart(Breaks(Thing::Clay, 5.0f, true), [&] { within(b + Up * 3.0f, nullptr, [=](Craft& c)
++			{
++				c.Turn({ vec4(b, 2.5f), vec4(b + Up * 1.4f, 4.6f), vec4(b + Up * 3.0f, 5.6f), vec4(b + Up * 2.8f, 5.1f), vec4(b + Up * 1.2f, 0.1f) }, 18, Plain, Clay);
++				for (int i = 0; i < 7; i++) c.Ball(b + u * (2.8f * std::cos(i * 1.05f)) * (i ? 1.0f : 0.0f) + v * (2.8f * std::sin(i * 1.05f)) * (i ? 1.0f : 0.0f) + Up * (i ? 3.2f : 4.8f), 1.55f, mix(vec3(0.42f, 0.07f, 0.03f), vec3(0.36f, 0.30f, 0.05f), c.R()));
++			}); });
 +			within(foot + Up * 3.0f, nullptr, [=](Craft& c) { c.Mat(at(P(back, 8.0f, 0.0f)), v, u, 24.0f, 30.0f); });
 +			within(foot + Up * 110.0f, nullptr, [=](Craft& c) { for (int i = 0; i < 11; i++) { const float q = 0.9f + i * 0.45f; c.Herbs(P(q, in * 0.82f, under - 2.0f), i); } });
 +			sleeper(-1.65f, in - 24.0f, vec3(0.25f, 0.34f, 0.20f));
 +			shelf(2.1f, 18.0f, 48.0f, 6); shelf(2.1f, 18.0f, 68.0f, 5);
 +			const vec3 m = at(P(1.15f, in - 24.0f, 0.0f));
 +			seat(m);
++			site.Thing = Breaks(Thing::Clay, 20.0f, true);
 +			within(m + Up * 22.0f, nullptr, [=](Craft& c) { const vec3 b = m + Up * 17.0f; c.Turn({ vec4(b, 2.6f), vec4(b + Up * 1.0f, 2.2f), vec4(b + Up * 4.5f, 3.7f), vec4(b + Up * 4.5f, 3.0f), vec4(b + Up * 1.8f, 0.1f) }, 14, Plain, vec3(0.20f, 0.19f, 0.17f)); c.Turn({ vec4(b + Up * 2.4f, 1.0f), vec4(b + Up * 9.0f + along(1.15f) * 3.6f, 0.7f) }, 8, Plain, vec3(0.16f, 0.15f, 0.14f)); }); // herbs are ground in it
++			site.Thing = -1;
 +			Chest(site, at(P(-2.55f, in - 15.0f, 0.0f)), along(-2.55f) * -1.0f, 15.0f, 8.5f, 14.0f, Oak * 0.6f, wood);
 +		}
 +		else // the carpenter
@@ -13212,8 +13271,7 @@ index 00000000..b660eb4e
 +	auto clutter = [&](float x, float y, float z, int kind, float size) // 0..2 = pots, 3 = barrel, 4 = basket, 5 = sack
 +	{
 +		const vec3 foot = floor(x, y, z);
-+		if (kind != 5) // nothing flies out of a sack
-+			site.Thing = Breaks(kind == 3 ? Thing::Staves : kind == 4 ? Thing::Wood : Thing::Clay, kind == 3 ? 35.0f : 8.0f);
++		site.Thing = Breaks(kind == 3 ? Thing::Staves : kind >= 4 ? Thing::Wood : Thing::Clay, kind == 3 ? 35.0f : kind == 5 ? 1e5f : 8.0f, true); // nothing flies out of a sack
 +		keep(foot, size + 6.0f, kind == 3 ? size * 0.38f : 0.0f, size);
 +		make(foot, kind == 3 ? wood : kind == 5 ? cloth : kind == 4 ? nullptr : mud, Up, false, [=](Craft& c)
 +		{

@@ -1,4 +1,4 @@
-// Flying pieces bounce off it: stands where a thing stands, for as long as they fly
+// Stands where one of our things stands, and only what the engine's physics moves bounces off it: that wants bBlockActors, which would also stop the creatures
 class EnhancedBlock extends Actor;
 defaultproperties
 {
@@ -8,6 +8,7 @@ defaultproperties
 	bCollideActors=True
 	bBlockActors=True
 	bBlockRigidBodyPhys=True
-	LifeSpan=6
+	bBlockZeroExtentTraces=False
+	bBlockNonZeroExtentTraces=False
 	RemoteRole=ROLE_None
 }

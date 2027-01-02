@@ -50,6 +50,8 @@ It has only been tested on a Mac with Apple silicon, with version 227k.
 - Shots, explosions and moving lamps light up the models near them.
 - Characters cast shadows that follow the light.
 - Fences, barrels, carts and furniture break when you shoot them. Explosions open five walls of the big houses, and you, your shots and the creatures can go through the holes.
+- Press G to pick up pots, fruit, baskets, barrels, boxes and bodies, and G again to put them down. Pots, fruit and baskets can also be thrown: press fire while you hold one.
+- Things throw up dust when they break or land hard.
 - Trees, posts and huts block your way.
 
 ### Levels

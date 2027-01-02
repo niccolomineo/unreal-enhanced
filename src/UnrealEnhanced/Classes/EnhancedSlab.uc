@@ -13,6 +13,5 @@ defaultproperties
 	bUseMeshCollision=True
 	bWorldGeometry=True
 	bProjTarget=True
-	bBlockRigidBodyPhys=True
 	RemoteRole=ROLE_None
 }
