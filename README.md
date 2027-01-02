@@ -37,6 +37,7 @@ The rules for remaking a level:
 8. **Nothing new gets in the way** of the player or the creatures, and models don't run through each other.
 9. **Particles appear only where something causes them.**
 10. **It runs smoothly.** Detail is highest where the player gets close.
+11. **Every level uses the same techniques,** as far as the engine allows: procedural noise, normal maps, roughness, ambient occlusion, HDRI sky, soft shadows, planar reflection, subsurface scattering, particles, volumetric light, motion blur and colour grading.
 
 <details>
 <summary><b>Levels</b>: 2 of 38 done</summary>
