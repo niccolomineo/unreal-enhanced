@@ -3,9 +3,9 @@ import sys, os, time, math, collections, struct, subprocess, shutil, types
 from multiprocessing import Pool
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import gaussian_filter as blur, gaussian_filter1d
+from scipy.ndimage import gaussian_filter as blur
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, HERE + '/tools'); os.chdir(HERE)
-import solid, recipes, dxt, larger, fittings
+import solid, recipes, dxt, larger, fittings, seam
 from level import Level, Package
 GAME = 'home/Library/Application Support/Unreal/'; SRC = 'src/EnhancedVortex/'; OUT = 'out-vortex/'
 CELL, SHIFT, CUBE = 512, 5.3, 128; NEAR = (700, 1700) # from where on a model gets simpler
@@ -75,15 +75,10 @@ def obj(job): # y and z change places in these files, and pictures stand on thei
     for end, uv in (('', UV), ('_uv2', S)): open(SRC + 'Models/%s%s.obj' % (name, end), 'w').write(head + ''.join('vt %.5f %.5f\n' % (a, 1 - b) for a, b in np.concatenate(uv).tolist()) + mid + ''.join(F))
     return len(p), k // 3
 
-def even(a): # where a picture meets itself: what is lighter on one side than on the other is shared out
-    for axis in (1, 0):
-        a = a if axis else a.swapaxes(0, 1); w = a.shape[1]; k = max(w // 20, 4); g = a.mean(2); l, r = (gaussian_filter1d(x, k, mode='wrap') + 2 for x in (g[:, :k].mean(1), g[:, -k:].mean(1)))
-        m = np.sqrt(l * r); x = np.minimum(np.arange(w) / (w * .22), 1); s = (1 - x * x * (3 - 2 * x))[None]; a = a * np.exp(np.log(m / l)[:, None] * s + np.log(m / r)[:, None] * s[:, ::-1])[..., None]; a = a if axis else a.swapaxes(0, 1)
-    return a
 def skin(t): # the game's picture four times as large, with worn edges and dirt where the parts meet
     n = own(t); keep = 'keep/tex/%s.%s.png' % (t.split('.')[0], short(t)); w, h = SIZE[t]
     if not os.path.exists(keep): return None
-    a = even(np.asarray(Image.open(keep).convert('RGB'), float)); S = a.shape[1] // w; H = np.zeros((h * S, w * S))
+    a = seam.seamless(np.asarray(Image.open(keep).convert("RGB"))); S = a.shape[1] // w; H = np.zeros((h * S, w * S))
     for q in recipes.RECIPE.get(short(t)) or []:
         m = Image.new('L', (w * S, h * S)); d = ImageDraw.Draw(m); tile = [(i * w, j * h) for i in (-1, 0, 1) for j in (-1, 0, 1)]
         if q['kind'] == 'sheet': d.rectangle((0, 0, w * S, h * S), fill=255); [d.polygon([((x + i) * S, (y + j) * S) for x, y in o], fill=0) for o in q['holes'] for i, j in tile]
@@ -104,8 +99,15 @@ def turned(r): # the axes of something that is turned so, in rows
 def passes(a): # the corners of the box around all places that a mover gets to
     c = np.concatenate([f[7] for f in BRUSH[a['name']]]); w = (c - a.get('PrePivot', np.zeros(3))) @ turned(a.get('Rotation', (0, 0, 0))) + a['Location']; w = np.concatenate([w] + [w + a[k] for k in a if k.startswith('KeyPos')]); return w.min(0), w.max(0)
 def table(f, a): a = a.astype('f4') if isinstance(a, np.ndarray) else a; f.write(struct.pack('<i', len(a))); f.write(a.tobytes() if isinstance(a, np.ndarray) else b''.join(a))
+RELIEF, STEEP = {}, [] # of each texture: how large, and where it begins; and how steep it is at every place, in units, across and down, and how smooth
+def carve(t): # a normal map out of a picture: what is darker lies deeper. The large forms are models anyway, and so are left out
+    keep = 'keep/tex/%s.%s.png' % (t.split('.')[0], short(t)); w, h = SIZE[t]
+    if t in RELIEF or not os.path.exists(keep): return
+    a = np.asarray(Image.fromarray(seam.seamless(np.asarray(Image.open(keep).convert("RGB"))).mean(2)).resize((w * 2, h * 2), Image.Resampling.BOX), float) / 255; a = blur(a, .8, mode='wrap') - blur(a, 7, mode='wrap'); s = np.clip(.5 + a * 5, .1, 1); a = a * CARVED # what stands out is worn smooth, what lies deep is dull
+    g = np.stack([np.roll(a, -1, 1) - np.roll(a, 1, 1), np.roll(a, -1, 0) - np.roll(a, 1, 0), s * 2], -1) / 2
+    RELIEF[t] = (w * 2, h * 2, sum(len(s) for s in STEEP) // 3); STEEP.append(g.astype('f4').ravel())
 def bake(what, solids, lamps, faces, charts, atlases, knobs, starts, name):
-    with open(OUT + what + '.in', 'wb') as f: table(f, solids); table(f, lamps); table(f, faces); table(f, charts); table(f, atlases); table(f, np.array(knobs)); table(f, np.array(starts, 'f4').reshape(-1, 3))
+    with open(OUT + what + '.in', 'wb') as f: table(f, solids); table(f, lamps); table(f, faces); table(f, charts); table(f, atlases); table(f, np.array(knobs)); table(f, np.array(starts, 'f4').reshape(-1, 3)); table(f, [struct.pack('<3i', *q) for q in RELIEF.values()]); table(f, np.concatenate(STEEP + [np.zeros(0, 'f4')]))
     subprocess.run([OUT + 'bake', what, OUT + what + '.in', OUT + what + '.out'], check=True); return np.fromfile(OUT + what + '.out', name)
 class Chart: # the part of a region that lies in one cell of the level, or all of it for a mover
     def __init__(c, r, got, step, frame=None):
@@ -127,9 +129,13 @@ def furnish(): # where things lie and hang, from the plain map
     dark = [a['Location'] for a in L.actors if a['class'] in ('ExplosionChain', 'SmokeGenerator') or a['class'] == 'Light' and a.get('LightType', 1) not in (1, 2)]
     return fittings.furnish(L, [passes(a) for a in MOVERS], FAR, SHINES, np.array(dark), LEAVE, turned)
 def fit_skin(n): dxt.dds(SRC + 'Textures/%s.dds' % n, (fittings.paint(n) + .5).astype('u1')); return n
-def chart(c, atlas, x, y, first): return struct.pack('<8if', atlas, x, y, *c.size.tolist(), first, len(c.got[min(c.got)][0]), c.r.unlit, c.step)
+def relief(c): # which normal map, and how the dots lie on it
+    if isinstance(c, Bit) or c.r.tex not in RELIEF or c.r.unlit or c.r.mirror: return struct.pack('<i12f', -1, *[0] * 12)
+    M = c.r.M * 2; A = M[:, :2] * c.step; o = M[:, :2] @ (c.o * c.step) + M[:, 2]; X, Y = (c.way(np.array([e], float), True)[0] for e in ((1, 0, 0), (0, 1, 0))); return struct.pack('<i12f', list(RELIEF).index(c.r.tex), A[0, 0], A[0, 1], o[0], A[1, 0], A[1, 1], o[1], *X, *Y)
+def chart(c, atlas, x, y, first): return struct.pack('<8if', atlas, x, y, *c.size.tolist(), first, len(c.got[min(c.got)][0]), c.r.unlit, c.step) + relief(c)
 def three(n): return chr(48 + (n & 31)) + chr(48 + (n >> 5 & 31)) + chr(48 + (n >> 10))
 V = lambda v: '(X=%g,Y=%g,Z=%g)' % tuple(v)
+CARVED = 3.2 # units from black to white
 GLAZE = .5 # the brightest that a polished floor gets by itself
 CYCLE, LEVELS, ROUGH = 8, 5, 1.4 # pictures of a lamp that swells and ebbs; of one that flickers or is switched; how much coarser those are
 
@@ -167,6 +173,7 @@ if __name__ == '__main__':
         for i, (kind, pieces, hold, end) in enumerate(hang):
             n = '%s%03d' % (kind, i); t = np.concatenate([q.t.reshape(-1, 3) for q in pieces]); fit[n] = np.round((t.min(0) + t.max(0)) / 2) if hold is None else hold; charts += [Bit(q, 1.3 if kind in ('Cord', 'Hang') else 1) for q in pieces]; keys += [n] * len(pieces)
             if end is not None: tips.append((n, end))
+        for t in sorted(used): carve(t)
         ink = {t: np.asarray(Image.open(f).convert('RGB'), float).mean((0, 1)) / 255 if os.path.exists(f := 'keep/tex/%s.%s.png' % (t.split('.')[0], short(t))) else np.full(3, .3) for t in used}; stuff = []
         for i, c in enumerate(charts): # what stops light: the plain walls
             if isinstance(c, Bit) and keys[i][:3] == 'Fix': stuff.append((i, np.concatenate([c.p.t.reshape(-1, 9), np.broadcast_to([.2, .2, .2, 0, 0, 0], (len(c.p.t), 6))], 1).astype('<f4'))); continue

@@ -29,7 +29,8 @@ struct Solid { V p[3], albedo, glow; int32_t of; }; // what stops light; of: whi
 struct Lamp { V at, colour; float radius, size; int32_t effect, group; }; // group: -1 steady, else which of those that change
 struct Corner { float u, v; V p, n; float h; };     // u, v: dots in its chart. h: how far it stands out
 struct Face { Corner c[3]; float glow; };
-struct Chart { int32_t atlas, x, y, w, h, first, count, unlit; float step; }; // step: units from dot to dot
+struct Chart { int32_t atlas, x, y, w, h, first, count, unlit; float step; int32_t relief; float m[6]; V X, Y; }; // step: units from dot to dot. relief: which of those below, or -1; m: from the dots to its places; X, Y: the axes of the dots
+struct Relief { int32_t w, h, first; }; // a normal map, made of a texture: how steep it is at each place, across and down, and how smooth
 struct Atlas { int32_t w, h, frames, groups, group[6]; float weight[16][6]; }; // frames: so many pictures, with so much of each of the lamps that change
 
 struct Bvh // boxes in boxes around the triangles
@@ -94,6 +95,11 @@ static float amount(const Lamp& l, V p, V n) // without what stands in between
 	if (l.effect == 17) return std::max(1 - (to.x * to.x + to.y * to.y) / (l.radius * l.radius), 0.0f) * ramp(1, .6f, d / l.radius);
 	return falloff(l, d) * std::max(dot(to, n) / d, 0.0f);
 }
+static float gloss(const Lamp& l, V p, V n, V flat, float smooth) // what it throws back towards who stands before it: a small bright spot where it is smooth, a wide faint one where it is rough
+{
+	V to = l.at - p; float d = length(to); if (smooth <= 0 || l.effect == 17 || d >= l.radius || d < .01f) return 0;
+	to = to * (1 / d); const float s = 5 + 40 * smooth * smooth; return falloff(l, d) * ramp(0, .3f, dot(to, flat)) * smooth * .06f * (s + 8) / 8 * std::pow(std::max(dot(n, unit(to + flat)), 0.0f), s);
+}
 static float seen(const Bvh& b, const Lamp& l, V p, V N, int rays)
 {
 	float s = 0; V z = unit(l.at - p), x = unit(cross(z, std::abs(z.z) < .9f ? V{ 0, 0, 1 } : V{ 1, 0, 0 })), y = cross(z, x); V from = p + N * .8f + z * .3f;
@@ -135,12 +141,12 @@ int main(int argc, char** argv)
 	auto start = std::chrono::steady_clock::now(); auto say = [&](const char* w) { fprintf(stderr, "%s after %.1f s\n", w, std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count()); };
 	const std::string what = argv[1]; FILE* f = fopen(argv[2], "rb"); if (!f) return 1;
 	std::vector<Solid> solids; std::vector<Lamp> lamps; std::vector<Face> faces; std::vector<Chart> charts; std::vector<Atlas> atlases; std::vector<float> knobs; std::vector<V> starts;
-	load(f, solids); load(f, lamps); load(f, faces); load(f, charts); load(f, atlases); load(f, knobs); load(f, starts); fclose(f);
+	load(f, solids); load(f, lamps); load(f, faces); load(f, charts); load(f, atlases); load(f, knobs); load(f, starts); std::vector<Relief> reliefs; std::vector<float> steep; load(f, reliefs); load(f, steep); fclose(f);
 	const float Bounce = knobs[0], Gain = knobs[1], Dim = knobs[2]; Bvh tree(solids); say("tree");
 	if (what == "see") return see(tree, solids, knobs, starts, argv[3]);
 
 	// Every chart as dots: where each is, and how it faces
-	struct Dot { V p, n; float h, glow; }; struct Sheet { std::vector<Dot> dot; std::vector<uint8_t> on; std::vector<V> around; int cw, ch; };
+	struct Dot { V p, n; float h, glow, smooth; V flat; }; struct Sheet { std::vector<Dot> dot; std::vector<uint8_t> on; std::vector<V> around; int cw, ch; };
 	std::vector<Sheet> sheets(charts.size()); const int Coarse = 10; 
 	each((int)charts.size(), [&](int i)
 	{
@@ -154,13 +160,19 @@ int main(int argc, char** argv)
 			{
 				float b = ((x - X(0)) * (Y(2) - Y(0)) - (X(2) - X(0)) * (y - Y(0))) / det, g = ((X(1) - X(0)) * (y - Y(0)) - (x - X(0)) * (Y(1) - Y(0))) / det, a = 1 - b - g; if (a < -1e-4f || b < -1e-4f || g < -1e-4f) continue;
 				float h = t.c[0].h * a + t.c[1].h * b + t.c[2].h * g; int q = y * c.w * 2 + x; if (h <= deep[q]) continue; deep[q] = h;
-				fine[q] = { t.c[0].p * a + t.c[1].p * b + t.c[2].p * g, t.c[0].n * a + t.c[1].n * b + t.c[2].n * g, h, t.glow };
+				fine[q] = { t.c[0].p * a + t.c[1].p * b + t.c[2].p * g, t.c[0].n * a + t.c[1].n * b + t.c[2].n * g, h, t.glow, 0, {} };
 			}
 		}
 		for (int y = 0; y < c.h; y++) for (int x = 0; x < c.w; x++)
 		{
 			Dot d{}; int n = 0; for (int q : { 0, 1 }) for (int r : { 0, 1 }) { int k = (y * 2 + q) * c.w * 2 + x * 2 + r; if (deep[k] > -1e8f) { d.p = d.p + fine[k].p; d.n = d.n + fine[k].n; d.h += fine[k].h; d.glow += fine[k].glow; n++; } }
 			if (n) { float m = 1.0f / n; d.p = d.p * m; d.n = unit(d.n); d.h *= m; d.glow *= m; s.dot[y * c.w + x] = d; s.on[y * c.w + x] = 1; }
+		}
+		if (c.relief >= 0) for (int y = 0; y < c.h; y++) for (int x = 0; x < c.w; x++) // the normal leans as the picture is carved there
+		{
+			if (!s.on[y * c.w + x]) continue; const Relief& r = reliefs[c.relief]; const float i = x + .5f, j = y + .5f, u = c.m[0] * i + c.m[1] * j + c.m[2] - .5f, v = c.m[3] * i + c.m[4] * j + c.m[5] - .5f; const int U = (int)std::floor(u), W = (int)std::floor(v); float a = 0, b = 0, e = 0;
+			for (int q : { 0, 1 }) for (int p : { 0, 1 }) { const float* g = &steep[(r.first + (size_t)(((W + q) % r.h + r.h) % r.h) * r.w + ((U + p) % r.w + r.w) % r.w) * 3]; const float k = (p ? u - U : 1 - u + U) * (q ? v - W : 1 - v + W); a += g[0] * k; b += g[1] * k; e += g[2] * k; }
+			V& n = s.dot[y * c.w + x].n; s.dot[y * c.w + x].flat = n; s.dot[y * c.w + x].smooth = e; n = unit(n - c.X * ((a * c.m[0] + b * c.m[3]) / c.step) - c.Y * ((a * c.m[1] + b * c.m[4]) / c.step));
 		}
 		s.cw = c.w / Coarse + 2; s.ch = c.h / Coarse + 2;
 	});
@@ -225,7 +237,7 @@ int main(int argc, char** argv)
 				if (!any) continue;
 				for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
 				{
-					int k = y * W + x; if (!s.on[k]) continue; const Dot& d = s.dot[k]; float a = amount(l, d.p, d.n); if (a < .002f) continue;
+					int k = y * W + x; if (!s.on[k]) continue; const Dot& d = s.dot[k]; float a = amount(l, d.p, d.n) + gloss(l, d.p, d.n, d.flat, d.smooth); if (a < .002f) continue;
 					int X = x / B, Y = y / B; float u = (x - X * B) / (float)B, v = (y - Y * B) / (float)B, sum = 0, total = 0; for (int q : { 0, 1 }) for (int r : { 0, 1 }) { float e = see[(Y + q) * bw + X + r], m = (q ? v : 1 - v) * (r ? u : 1 - u) + 1e-4f; if (e >= 0) { sum += e * m; total += m; } }
 					if (total > 0) lit[g][k] = lit[g][k] + l.colour * (a * share * sum / total);
 				}
