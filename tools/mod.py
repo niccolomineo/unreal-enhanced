@@ -34,6 +34,7 @@ for line in open(out+'/pieces.txt'):
     elif f[0] == 'lod': pieces[-1][3].append([g.split(',') for g in f[1:]])
     elif f[0] == 'shade': shades.append(tuple(map(float, f[1:])))
     elif f[0] == 'deep': twice.append(f[1])
+    elif f[0] == 'mix': continue
     elif f[0] == 'tint': cards.add('Card' + f[1])
     elif f[0] == 'sun': sun = tuple(map(float, f[1:]))
     elif f[0] in ('of', 'thing', 'part', 'bole', 'hole', 'near', 'block', 'hinge', 'crown'): facts.append(f)
@@ -71,7 +72,9 @@ for name, b in room:
 print(len(lit), 'models that shadows of moving lamps can fall on')
 execs = ['#exec OBJ LOAD FILE="..\\Textures\\%s.utx" PACKAGE=%s' % (k, k) for k in packages]
 execs += ['#exec TEXTURE IMPORT NAME=Plain FILE="../EnhancedArt/Textures/Plain.png" MIPS=ON LODSET=LODSET_None', '#exec TEXTURE IMPORT NAME=GrassCard FILE="../EnhancedArt/Textures/GrassCard.png" MIPS=ON LODSET=LODSET_None FLAGS=2']
-if subprocess.run([sys.executable, 'tools/leaves.py', src+'Textures', out+'/pieces.txt']).returncode: sys.exit(1)
+for t in ('leaves', 'grounds'):
+    if subprocess.run([sys.executable, 'tools/%s.py' % t, src+'Textures', out+'/pieces.txt']).returncode: sys.exit(1)
+execs += ['#exec TEXTURE IMPORT NAME=%s FILE="../EnhancedArt/Textures/%s.dds" MIPS=ON LODSET=LODSET_None' % (f[:-4], f[:-4]) for f in sorted(os.listdir(src+'Textures')) if f[:3] == 'Mix']
 execs += ['#exec TEXTURE IMPORT NAME=%s FILE="../EnhancedArt/Textures/%s.dds" MIPS=ON LODSET=LODSET_None FLAGS=2' % (c, c) for c in sorted(cards)]
 def light(name): # its colours are few: one byte each instead of four
     Image.open('%s/Textures/%s.png' % (out, name)).convert('RGB').quantize(256, Image.Quantize.MEDIANCUT, 2, dither=Image.Dither.NONE).save(src+'Textures/%s.pcx' % name)

@@ -3631,10 +3631,10 @@ index 00000000..f5fff46b
 +}
 diff --git a/SurrealEngine/Render/ModExport.cpp b/SurrealEngine/Render/ModExport.cpp
 new file mode 100644
-index 00000000..8adcf824
+index 00000000..bd8ef551
 --- /dev/null
 +++ b/SurrealEngine/Render/ModExport.cpp
-@@ -0,0 +1,1469 @@
+@@ -0,0 +1,1497 @@
 +#include "Precomp.h"
 +#include "ModExport.h"
 +#include "NaturalRock.h"
@@ -4223,6 +4223,44 @@ index 00000000..8adcf824
 +			rocks.back().second.push_back(c);
 +		}
 +	}
++	// Where two grounds meet, pictures with some of both (mod.py makes them) instead of a border from one triangle to the next
++	struct Cloth { std::string Name; vec3 Average; float Size; };
++	std::vector<Cloth> cloths;
++	std::map<std::pair<UTexture*, UTexture*>, int> clothOf; // one ground alone, or the first of three with a quarter, a half and three quarters of the second
++	auto before = [&](UTexture* a, float sizeA, UTexture* b, float sizeB) { return sizeA != sizeB ? sizeA > sizeB : nameOf(a) < nameOf(b); };
++	std::string mixes;
++	for (const TerrainRefine::Patch* patch : patchOf)
++		for (int a = 0; patch && a < 3; a++)
++		{
++			if (!patch->Materials[a]) continue;
++			UTexture* one = original.at(patch->Materials[a]);
++			const float size = (&patch->Sizes.x)[a];
++			if (clothOf.emplace(std::pair<UTexture*, UTexture*>{ one, nullptr }, (int)cloths.size()).second) cloths.push_back({ nameOf(one), average.at(one), size });
++			for (int b = 0; b < 3; b++)
++			{
++				UTexture* two = b != a && patch->Materials[b] ? original.at(patch->Materials[b]) : nullptr;
++				const float other = (&patch->Sizes.x)[b];
++				if (!two || two == one || !before(one, size, two, other) || !clothOf.emplace(std::pair<UTexture*, UTexture*>{ one, two }, (int)cloths.size()).second) continue;
++				for (int q = 1; q < 4; q++)
++				{
++					char line[200];
++					snprintf(line, sizeof(line), "Mix%03d", (int)cloths.size());
++					cloths.push_back({ line, mix(average.at(one), average.at(two), q * 0.25f), size });
++					snprintf(line, sizeof(line), "mix %s %s %s %d %d\n", cloths.back().Name.c_str(), nameOf(one).c_str(), nameOf(two).c_str(), std::max((int)std::lround(size / other), 1), q);
++					mixes += line;
++				}
++			}
++		}
++	auto clothAt = [&](const TerrainRefine::Patch& patch, UTexture* const* skins, const vec3& w, const vec3& p)
++	{
++		int a = -1, b = -1;
++		for (int k = 0; k < 3; k++)
++			if (skins[k]) { if (a < 0 || w[k] > w[a]) { b = a; a = k; } else if (b < 0 || w[k] > w[b]) b = k; }
++		if (b < 0 || w[b] < 0.02f || skins[a] == skins[b]) return clothOf.at({ skins[a], nullptr });
++		if (!before(skins[a], (&patch.Sizes.x)[a], skins[b], (&patch.Sizes.x)[b])) std::swap(a, b);
++		const int of = (int)std::floor(4.0f * (w[b] / (w[a] + w[b]) + 0.14f * NaturalRock::Noise(p * (1.0f / 57.0f))) + 0.5f);
++		return of < 1 ? clothOf.at({ skins[a], nullptr }) : of > 3 ? clothOf.at({ skins[b], nullptr }) : clothOf.at({ skins[a], skins[b] }) + of - 1;
++	};
 +	const size_t firstRock = pieces.size();
 +	pieces.resize(firstRock + rocks.size());
 +	std::vector<Piece> meadows(rocks.size());
@@ -4247,7 +4285,7 @@ index 00000000..8adcf824
 +		piece.Until[0] = level == 2 ? 1500.0f : level == 1 ? 3000.0f : 0.0f;
 +		piece.Until[1] = level == 2 ? 3500.0f : 0.0f;
 +		size_t base = 0;
-+		struct Look { vec3 Seen; UTexture* Skin; float Size; }; // of every point: its colour, and the texture there is most of
++		struct Look { vec3 Seen; int Cloth; }; // of every point: its colour, and what covers it
 +		std::vector<Look> looks;
 +		for (auto* c : rocks[r].second)
 +		{
@@ -4274,10 +4312,7 @@ index 00000000..8adcf824
 +				mixed = vec3(std::pow(mixed.x, 0.85f), std::pow(mixed.y, 0.85f), std::pow(mixed.z, 0.85f));
 +				mixed = mix(vec3(mixed.x * 0.3f + mixed.y * 0.6f + mixed.z * 0.1f), mixed, mix(0.7f, 0.9f, ground));
 +				blend[i] = mixed * (1.0f + 0.2f * NaturalRock::Noise(p * (1.0f / 430.0f)) + 0.12f * NaturalRock::Noise(p * (1.0f / 140.0f)));
-+				int most = 0;
-+				for (int k = 1; k < 3; k++) if (weight[i][k] > weight[i][most]) most = k;
-+				while (!skins[most]) most = (most + 1) % 3;
-+				looks.push_back({ glow[i] * blend[i], skins[most], (&patch.Sizes.x)[most] });
++				looks.push_back({ glow[i] * blend[i], clothAt(patch, skins, weight[i], p) });
 +			}
 +			auto row = [](int size, int i, int k) { return k * (size + 1) - k * (k - 1) / 2 + i; };
 +			std::vector<uint32_t> ids((size_t)(n + 1) * (n + 2) / 2);
@@ -4295,7 +4330,7 @@ index 00000000..8adcf824
 +				const uint32_t* s = &source.Indices[t];
 +				const vec3 facing = source.Facing[s[0]] + source.Facing[s[1]] + source.Facing[s[2]];
 +				const int axis = std::abs(facing.z) > std::max(std::abs(facing.x), std::abs(facing.y)) ? 2 : std::abs(facing.x) > std::abs(facing.y) ? 0 : 1;
-+				int blocks[3] = { -1, -1, -1 };
++				std::map<int, int> blocks; // of each ground
 +				for (int l = 0; l <= level; l++)
 +				{
 +					const int step = 1 << l;
@@ -4305,20 +4340,12 @@ index 00000000..8adcf824
 +						uint32_t v[3];
 +						vec3 w(0.0f), middle(0.0f);
 +						for (int j = 0; j < 3; j++) { v[j] = ids[row(n, at[j][0], at[j][1])]; w += weight[v[j]] * (1.0f / 3.0f); middle += piece.Points[base + v[j]] * (1.0f / 3.0f); }
-+						int best = 0;
-+						float most = -1e9f;
-+						for (int j = 0; j < 3; j++)
-+							if (skins[j] && w[j] > 0.02f)
-+							{
-+								const float here = w[j] + 0.3f * NaturalRock::Noise(middle * (1.0f / 21.0f) + vec3(j * 17.0f)) + 0.12f * NaturalRock::Noise(middle * (1.0f / 7.0f) + vec3(j * 31.0f));
-+								if (here > most) { most = here; best = j; }
-+							}
-+						while (!skins[best]) best++;
-+						if (blocks[best] < 0)
++						const int best = clothAt(patch, skins, w, middle);
++						const Cloth& cloth = cloths[best];
++						if (blocks.emplace(best, (int)piece.Blocks.size()).second)
 +						{
-+							blocks[best] = (int)piece.Blocks.size();
 +							Piece::Block block{ n + 1, n + 1, std::vector<vec3>((size_t)(n + 1) * (n + 1)) };
-+							auto texel = [&](int i, int k) { const uint32_t id = ids[row(n, i, k)]; return Light::Ink(glow[id] * blend[id], averages[best], false); };
++							auto texel = [&](int i, int k) { const uint32_t id = ids[row(n, i, k)]; return Light::Ink(glow[id] * blend[id], cloth.Average, false); };
 +							for (int k = 0; k <= n; k++)
 +								for (int i = 0; i <= n; i++)
 +								{
@@ -4333,8 +4360,8 @@ index 00000000..8adcf824
 +							piece.Blocks.push_back(std::move(block));
 +						}
 +						Piece::Face face;
-+						face.Group = piece.GroupOf(nameOf(skins[best]), false, false);
-+						const float size = 1.0f / (&patch.Sizes.x)[best];
++						face.Group = piece.GroupOf(cloth.Name, false, false);
++						const float size = 1.0f / cloth.Size;
 +						for (int j = 0; j < 3; j++)
 +						{
 +							const vec3& p = piece.Points[base + v[j]];
@@ -4423,16 +4450,16 @@ index 00000000..8adcf824
 +				std::array<int, 3> same = { v[0], v[1], v[2] };
 +				std::sort(same.begin(), same.end());
 +				if (!made.insert(same).second) continue;
-+				const Look& look = looks[v[0]];
++				const Cloth& cloth = cloths[looks[v[0]].Cloth];
 +				Piece::Face face;
-+				face.Group = piece.GroupOf(nameOf(look.Skin), false, false);
++				face.Group = piece.GroupOf(cloth.Name, false, false);
 +				const int axis = std::abs(flat.z) > std::max(std::abs(flat.x), std::abs(flat.y)) ? 2 : std::abs(flat.x) > std::abs(flat.y) ? 0 : 1;
 +				vec3 ink[3];
 +				for (int k = 0; k < 3; k++)
 +				{
 +					const vec3& p = piece.Points[v[k]];
-+					ink[k] = Light::Ink(looks[v[k]].Seen, average.at(look.Skin), false);
-+					face.C[k] = { v[k], v[k], (axis == 0 ? vec2(p.y, -p.z) : axis == 1 ? vec2(p.x, -p.z) : vec2(p.x, p.y)) * (1.0f / look.Size), (int)piece.Blocks.size(), vec2(k == 1 ? 1.0f : 0.0f, k == 2 ? 1.0f : 0.0f) };
++					ink[k] = Light::Ink(looks[v[k]].Seen, cloth.Average, false);
++					face.C[k] = { v[k], v[k], (axis == 0 ? vec2(p.y, -p.z) : axis == 1 ? vec2(p.x, -p.z) : vec2(p.x, p.y)) * (1.0f / cloth.Size), (int)piece.Blocks.size(), vec2(k == 1 ? 1.0f : 0.0f, k == 2 ? 1.0f : 0.0f) };
 +				}
 +				const vec3 last = ink[1] + ink[2] - ink[0];
 +				piece.Blocks.push_back({ 2, 2, { ink[0], ink[1], ink[2], vec3(std::max(last.x, 0.0f), std::max(last.y, 0.0f), std::max(last.z, 0.0f)) } });
@@ -5098,6 +5125,7 @@ index 00000000..8adcf824
 +	for (const vec3& c : terrain.Plants.Crowns) { char line[80]; snprintf(line, sizeof(line), "crown %.0f %.0f %.0f\n", c.x, c.y, c.z); list += line; }
 +	for (const NaturalPlants::Hole& h : terrain.Plants.Holes) { char line[240]; snprintf(line, sizeof(line), "hole %d %.2f %.2f %.2f %.5f %.5f %.5f %.1f %.1f %.2f\n", h.Thing, h.Foot.x, h.Foot.y, h.Foot.z, h.Out.x, h.Out.y, h.Out.z, h.Half, h.Tall, h.Deep); list += line; }
 +	for (const std::string& name : deep) list += "deep " + name + "\n";
++	list += mixes;
 +	for (const std::string& name : hidden) list += "hide " + name + "\n";
 +	File::write_all_bytes(folder + "pieces.txt", list.data(), list.size());
 +	for (const auto& it : sums)

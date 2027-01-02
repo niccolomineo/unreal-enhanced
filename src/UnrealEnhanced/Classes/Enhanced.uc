@@ -600,6 +600,7 @@ function Dress()
 	Texture'Crag'.DrawScale = 0.5;
 	foreach AllObjects(class'Texture', X)
 	{
+		if (Left(string(X), 15) ~= "EnhancedArt.Mix") { X.DetailTexture = Texture'Grit'; X.MacroTexture = Texture'Crag'; } // two grounds in one
 		for (I = 0; I < ArrayCount(Hide); I++)
 			if (X.Name == Hide[I].N && Left(string(X), Len(Hide[I].From)) ~= Hide[I].From) { Hidden[I] = X; X.bInvisible = true; N++; }
 		for (I = 0; I < ArrayCount(Deep); I++)
