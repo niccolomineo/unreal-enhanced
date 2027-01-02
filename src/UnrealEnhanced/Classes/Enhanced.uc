@@ -14,6 +14,7 @@ var transient EnhancedGlow Glow[32];
 var transient EnhancedShadow Cast[6]; // two for each lamp
 var transient float Again;
 var Mover Ride[32]; var int Rides[32], Riders; // doors and lifts, and the models that go with them
+var EnhancedWater Water;
 var transient EnhancedPeek Peek; // what shows what is behind such a hole
 var vector From, To; var float Through; // one who walks through a wall that gave way
 
@@ -47,6 +48,7 @@ function PostBeginPlay()
 	Clear();
 	foreach AllActors(class'Actor', O)
 		if (O.bStatic && O.Mesh != None) switch (O.Mesh.Name) { case 'Tree5M': case 'Tree7M': case 'Plant3M': case 'Plant4M': case 'Plant5M': case 'Plant6M': case 'Plant7M': case 'SeaWeedM': O.bHidden = true; }
+	Water = Spawn(class'EnhancedWater');
 	Dress();
 }
 // A trunk in the way of those who follow the level's own paths would hold them up: one can walk through it
@@ -65,7 +67,7 @@ function Clear()
 }
 function Tick(float Delta)
 {
-	if (!bOn) Dress();
+	if (!bOn) { Dress(); Here = -1; }
 	if (Me == None || Me.bDeleteMe) { foreach AllActors(class'PlayerPawn', Me) break; if (Me == None) return; }
 	Follow();
 	Look();
@@ -73,6 +75,7 @@ function Tick(float Delta)
 	if (Wait <= 0) { Wait = 0.5; Shade(); }
 	Pass(Delta);
 	Shine(Delta);
+	Water.Flow(Me, Delta);
 }
 
 function Follow()
@@ -120,6 +123,7 @@ function Look()
 		bHide = (Bits & (1 << (I % 5))) == 0 && Away[I] != 2 || Away[I] == 1;
 		if (Piece[I].bHidden != bHide) Piece[I].bHidden = bHide;
 	}
+	Water.Sight(self);
 }
 
 // ---- shadows

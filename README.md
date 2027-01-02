@@ -12,6 +12,7 @@ This is an unofficial fan project, not affiliated with or endorsed by Epic Games
 
 - **Rock and ground**: the cliffs, slopes and caves have real relief instead of large flat faces.
 - **Places**: the Nali villages, the insides of the houses, the mine and the crashed ship are rebuilt in detail.
+- **Water**: the lakes ripple, mirror the cliffs and foam along the banks; the falls throw up spray and mist. Under water it is murky, with shafts of light.
 - **Plants**: grass, ferns, bushes, creepers and trees around the upper village.
 - **Light**: every model carries its own light and shade. Shots, explosions and lamps that move light up what is near them.
 - **Shadows**: characters throw a shadow on the ground, and shadows move with the light that throws them.
@@ -49,6 +50,9 @@ cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release
 
 # the models and the packages
 ENGINE=$PWD/engine GAME=/path/to/Unreal tools/all.sh
+
+# what the lakes mirror: taken from the game itself, so once the mod runs
+tools/env.sh && tools/lake.sh
 ```
 
 `tools/lucc.sh` shows where it expects the Linux copy of the game (`lin/`) and the name of the container image.

@@ -3631,10 +3631,10 @@ index 00000000..f5fff46b
 +}
 diff --git a/SurrealEngine/Render/ModExport.cpp b/SurrealEngine/Render/ModExport.cpp
 new file mode 100644
-index 00000000..08c48be8
+index 00000000..1e755003
 --- /dev/null
 +++ b/SurrealEngine/Render/ModExport.cpp
-@@ -0,0 +1,1215 @@
+@@ -0,0 +1,1292 @@
 +#include "Precomp.h"
 +#include "ModExport.h"
 +#include "NaturalRock.h"
@@ -3724,7 +3724,7 @@ index 00000000..08c48be8
 +	}
 +
 +	// 0 = nothing within that distance, 1 = something, 2 = the nearest is the sky. any: what it is does not matter
-+	int Hit(const vec3& o, const vec3& d, float distance, bool any) const
++	int Hit(const vec3& o, const vec3& d, float distance, bool any, float* where = nullptr) const
 +	{
 +		int stack[64], count = 1, found = 0;
 +		stack[0] = 0;
@@ -3762,6 +3762,7 @@ index 00000000..08c48be8
 +				if (u < 0.0f || v < 0.0f || u + v > 1.0f || h <= 0.0f || h >= distance) continue;
 +				if (any) return 1;
 +				distance = h;
++				if (where) *where = h;
 +				found = t.Sky ? 2 : 1;
 +			}
 +		}
@@ -4016,6 +4017,17 @@ index 00000000..08c48be8
 +	auto started = std::chrono::steady_clock::now();
 +	auto say = [&](const std::string& what) { fprintf(stderr, "Export: %s after %.1f s\n", what.c_str(), std::chrono::duration<float>(std::chrono::steady_clock::now() - started).count()); };
 +
++	std::string water; // the lakes and falls: what kind, the light there, and their corners
++	for (const NaturalWater::Sheet& sheet : terrain.Water.Sheets)
++	{
++		const char* kinds[] = { "none", "hidden", "lake", "fall", "fire" };
++		char line[200];
++		snprintf(line, sizeof(line), "water %s %s %.3f %.3f %.4f %.4f %.4f", kinds[sheet.What], nameOf(model->Surfaces[sheet.Node->Surf].Material).c_str(), sheet.Out.x, sheet.Out.y, sheet.Light.x, sheet.Light.y, sheet.Light.z);
++		water += line;
++		for (const vec3& p : sheet.Polygon) { snprintf(line, sizeof(line), " %.1f,%.1f,%.1f", p.x, p.y, p.z); water += line; }
++		water += "\n";
++	}
++	File::write_all_bytes(folder + "water.txt", water.data(), water.size());
 +	Bvh scene, open; // open: once the walls that can give way have
 +	std::set<size_t> walls;
 +	std::map<size_t, uint32_t> gaps;
@@ -4037,6 +4049,71 @@ index 00000000..08c48be8
 +		}
 +	ParallelFor(2, [&](int i) { (i ? open : scene).Build(); });
 +	say(std::to_string(scene.Tris.size() / 1000) + "k triangles that cast shadows");
++
++	// How deep the lakes are, from our own rock, and the light on them: a grid for each height of water
++	{
++		std::map<int, std::vector<const NaturalWater::Sheet*>> levels;
++		for (const NaturalWater::Sheet& sheet : terrain.Water.Sheets) if (sheet.What == NaturalWater::Lake) levels[(int)std::lround(sheet.Polygon[0].z)].push_back(&sheet);
++		for (const auto& it : levels)
++		{
++			vec2 lo(1e30f), hi(-1e30f);
++			for (const auto* sheet : it.second) for (const vec3& p : sheet->Polygon) { lo.x = std::min(lo.x, p.x); lo.y = std::min(lo.y, p.y); hi.x = std::max(hi.x, p.x); hi.y = std::max(hi.y, p.y); }
++			const float step = hi.x - lo.x > 4000.0f ? 16.0f : 8.0f, margin = 64.0f;
++			const int nx = (int)((hi.x - lo.x + 2.0f * margin) / step) + 1, ny = (int)((hi.y - lo.y + 2.0f * margin) / step) + 1;
++			std::vector<std::array<float, 5>> cells((size_t)nx * ny);
++			ParallelFor(ny, [&](int y)
++			{
++				for (int x = 0; x < nx; x++)
++				{
++					const vec3 p(lo.x - margin + x * step, lo.y - margin + y * step, (float)it.first);
++					auto& cell = cells[(size_t)y * nx + x];
++					cell = { -1.0f, 0.0f, 0.0f, 0.0f, 0.0f };
++					if (terrain.Water.DepthOf(p - vec3(0.0f, 0.0f, 1.0f)) <= 0.0f) continue;
++					float deep = 2000.0f;
++					scene.Hit(p, vec3(0.0f, 0.0f, -1.0f), 2000.0f, false, &deep);
++					float over = 0.0f; // where the rock above the water leans over it, close: that is under the bank
++					if (scene.Hit(p, vec3(0.0f, 0.0f, 1.0f), 24.0f, false, &over) == 1) deep = 0.0f;
++					const vec3 a = terrain.LightAt(p + vec3(0.0f, 0.0f, 30.0f));
++					cell = { deep, a.x, a.y, a.z, scene.Hit(p + vec3(0.0f, 0.0f, 2.0f), TerrainRefine::SunDirection, 60000.0f, false) == 2 ? 1.0f : 0.0f };
++				}
++			});
++			char line[120];
++			snprintf(line, sizeof(line), "%d %g %g %g %d %d\n", it.first, lo.x - margin, lo.y - margin, step, nx, ny);
++			std::string text = line;
++			for (const auto& c : cells) { snprintf(line, sizeof(line), "%.0f %.4f %.4f %.4f %.0f\n", c[0], c[1], c[2], c[3], c[4]); text += line; }
++			File::write_all_bytes(folder + "lake" + std::to_string(-it.first) + ".txt", text.data(), text.size());
++		}
++		std::string falls; // the light along each fall, from its lip down
++		for (const NaturalWater::Sheet& sheet : terrain.Water.Sheets)
++		{
++			if (sheet.What != NaturalWater::Fall) continue;
++			const vec3 side(-sheet.Out.y, sheet.Out.x, 0.0f);
++			float left = 1e30f, right = -1e30f, low = 1e30f, high = -1e30f;
++			for (const vec3& p : sheet.Polygon) { left = std::min(left, dot(p, side)); right = std::max(right, dot(p, side)); low = std::min(low, p.z); high = std::max(high, p.z); }
++			const vec3 top = sheet.Out * dot(sheet.Polygon[0], sheet.Out) + side * ((left + right) * 0.5f);
++			char line[200];
++			snprintf(line, sizeof(line), "fall %.2f %.2f %.1f %.1f %.1f %.5f %.5f", top.x, top.y, high, low, right - left, sheet.Out.x, sheet.Out.y);
++			falls += line;
++			for (int i = 0; i < 16; i++)
++			{
++				vec3 p = top + sheet.Out * 90.0f, a(0.0f);
++				p.z = mix(high, low, (i + 0.5f) / 16.0f);
++				float sun = 0.0f;
++				for (int k = -2; k <= 2; k++)
++				{
++					const vec3 q = p + side * ((right - left) * 0.2f * k);
++					a += terrain.LightAt(q) * 0.2f;
++					sun += scene.Hit(q, TerrainRefine::SunDirection, 60000.0f, false) == 2 ? 0.2f : 0.0f;
++				}
++				snprintf(line, sizeof(line), " %.4f,%.4f,%.4f,%.1f", a.x, a.y, a.z, sun);
++				falls += line;
++			}
++			falls += "\n";
++		}
++		File::write_all_bytes(folder + "falls.txt", falls.data(), falls.size());
++		say("lakes");
++	}
++	if (Arg("--what") == "water") exit(0);
 +
 +	std::vector<Piece> pieces;
 +	auto light = [&](const Piece& piece, bool breached = false)
@@ -12946,10 +13023,10 @@ index 00000000..65e55a37
 +}
 diff --git a/SurrealEngine/Render/NaturalWater.cpp b/SurrealEngine/Render/NaturalWater.cpp
 new file mode 100644
-index 00000000..41b69a4a
+index 00000000..eeef2cf5
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalWater.cpp
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,210 @@
 +
 +#include "Precomp.h"
 +#include "NaturalWater.h"
@@ -13000,6 +13077,7 @@ index 00000000..41b69a4a
 +bool NaturalWater::Build(const std::vector<Sheet>& sheets, RenderDevice* device)
 +{
 +	Clear();
++	Sheets = sheets;
 +	std::vector<WaterVertex> vertices;
 +	std::vector<uint32_t> indices;
 +	for (const Sheet& sheet : sheets)
@@ -13161,10 +13239,10 @@ index 00000000..41b69a4a
 +}
 diff --git a/SurrealEngine/Render/NaturalWater.h b/SurrealEngine/Render/NaturalWater.h
 new file mode 100644
-index 00000000..79ca33a9
+index 00000000..8ffeff61
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalWater.h
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,48 @@
 +#pragma once
 +
 +#include "Math/vec.h"
@@ -13204,6 +13282,7 @@ index 00000000..79ca33a9
 +	const std::vector<std::vector<vec3>>& GetLakes() const { return Lakes; }
 +
 +	std::vector<Foot> Feet;
++	std::vector<Sheet> Sheets; // as they were found: for ModExport
 +
 +private:
 +	struct Range { uint32_t First = 0, Count = 0; };

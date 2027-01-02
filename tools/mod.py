@@ -35,6 +35,7 @@ for line in open(out+'/pieces.txt'):
     elif f[0] == 'sun': sun = tuple(map(float, f[1:]))
     elif f[0] in ('of', 'thing', 'part', 'bole', 'hole'): facts.append(f)
     else: hide.append(f[1])
+hide += sorted({f[2] for f in map(str.split, open(out+'/water.txt')) if f[0] == 'water' and 'Fire' not in f[2]} - set(hide))  # water.py makes new ones
 pieces = [p for p in pieces if math.dist(p[1], focus) < reach and p[0][:4] not in skip]
 # GrassCard: blades rooted along the bottom; the same strip in every colour the light gives them
 w, h = 1024, 64

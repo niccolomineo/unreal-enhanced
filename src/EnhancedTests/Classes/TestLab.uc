@@ -21,7 +21,8 @@ function Tick(float Delta)
 	if (!bReady)
 	{
 		bReady = true; foreach AllActors(class'Enhanced', E) { E.bLean = Get("Lean") == 1; E.bAll = Get("All") == 1; E.Test = Get("Test"); if (Get("Weak") != 0) E.Weak = Get("Weak"); E.Here = -1; } if (Get("Who") == 1) { Guest = Spawn(class'Nali',,, vect(5905,-7480,-1170), rot(0,16384,0)); Log("TRIAL guest " $ Guest $ " shadow " $ Guest.Shadow); } Kind = Get("Light"); Drop = Get("Drop");
-		if (Get("Bare") == 1) foreach AllActors(class'Actor', M) if (M.IsA('EnhancedMesh') && M.Mesh != None && (Left(M.Mesh.Name, 5) == "Plant" || Left(M.Mesh.Name, 4) == "Leaf" || Left(M.Mesh.Name, 5) == "Grass")) M.DrawType = DT_None;
+		if (Get("Bare") == 1) foreach AllActors(class'Actor', M) if (M.IsA('EnhancedSpray')) M.bHidden = true;
+		if (Get("Bare") == 1) foreach AllActors(class'Actor', M) if (M.Mesh != None && (Left(M.Mesh.Name, 5) == "Plant" || Left(M.Mesh.Name, 4) == "Fall" || Left(M.Mesh.Name, 4) == "Leaf" || Left(M.Mesh.Name, 5) == "Grass")) M.DrawType = DT_None;
 		if (Get("Solid") == 1)
 		{
 			foreach AllActors(class'Actor', M)
