@@ -8,6 +8,18 @@ The rules, the maps, the music and the enemies stay those of 1998. What changes 
 
 This is an unofficial fan project, not affiliated with or endorsed by Epic Games or OldUnreal.
 
+## Before and After
+
+The same spots in NyLeve's Falls, taken in the same game (version 227k): without the mod on the left, with it on the right.
+
+| Before | After |
+| --- | --- |
+| ![The upper village, before](docs/before-after/upper-village-before.jpg) | ![The upper village, after](docs/before-after/upper-village-after.jpg) |
+| ![The lower village, before](docs/before-after/lower-village-before.jpg) | ![The lower village, after](docs/before-after/lower-village-after.jpg) |
+| ![The crashed ship, before](docs/before-after/ship-before.jpg) | ![The crashed ship, after](docs/before-after/ship-after.jpg) |
+| ![The falls, before](docs/before-after/falls-before.jpg) | ![The falls, after](docs/before-after/falls-after.jpg) |
+| ![Inside a Nali house, before](docs/before-after/house-before.jpg) | ![Inside a Nali house, after](docs/before-after/house-after.jpg) |
+
 ## Install
 
 1. **Install Unreal** from OldUnreal. Their [installers](https://github.com/OldUnreal/FullGameInstallers/releases) for Windows, macOS and Linux download the original game and bring it to version 227. On a Mac you also need the [game app](https://github.com/OldUnreal/Unreal-testing/releases) itself. Start the game once to see that it runs.
