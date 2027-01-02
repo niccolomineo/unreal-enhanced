@@ -13,6 +13,8 @@ var transient EnhancedLamp Lamp[3];
 var transient EnhancedGlow Glow[32];
 var transient EnhancedShadow Cast[6]; // two for each lamp
 var transient float Again;
+var transient Mesh Close[16], Distant[16]; // of each creature
+var transient Actor Fresh[64]; var transient int News; // creatures that came into the level just now
 var Mover Ride[32]; var int Rides[32], Riders; // doors and lifts, and the models that go with them
 var EnhancedWater Water;
 var transient EnhancedPeek Peek; // what shows what is behind such a hole
@@ -70,14 +72,17 @@ function Clear()
 }
 function Tick(float Delta)
 {
+	local int I;
 	if (!bOn) { Dress(); Here = -1; }
 	if (Me == None || Me.bDeleteMe) { foreach AllActors(class'PlayerPawn', Me) break; if (Me == None) return; }
 	Follow();
 	Look();
 	Wait -= Delta;
-	if (Wait <= 0) { Wait = 0.5; Shade(); Apart(); }
+	if (Wait <= 0) { Wait = 0.5; Shade(); Apart(); Lighten(); }
 	Pass(Delta);
 	Shine(Delta);
+	for (I = 0; I < News; I++) Flesh(Fresh[I]);
+	News = 0;
 	Water.Flow(Me, Delta);
 }
 
@@ -187,6 +192,49 @@ function int Around(vector P, vector Q, float R, out EnhancedMesh Near[16])
 	return N;
 }
 
+// ---- creatures and bodies
+
+// It gets the finer model and skin of the same name, if there are any. The movements have the same names too
+function Flesh(Actor A)
+{
+	local Mesh Shape; local int I; local string S;
+	if (A == None || A.bDeleteMe || A.Mesh == None) return;
+	S = string(A.Mesh.Name);
+	if (Left(string(A.Mesh), 13) ~= "EnhancedLife.") S = Mid(S, 1); else if (!(Left(string(A.Mesh), 12) ~= "UnrealShare.")) return; // the first: in a saved game, or what is left of one that had it
+	Shape = Mesh(DynamicLoadObject("EnhancedLife.E" $ S, class'Mesh', true));
+	if (Shape == None) return;
+	A.Mesh = Shape;
+	for (I = 0; I < ArrayCount(Close) - 1 && Close[I] != None && Close[I] != Shape; I++);
+	if (Close[I] == None) { Close[I] = Shape; Distant[I] = Mesh(DynamicLoadObject("EnhancedLife.F" $ Mid(Shape.Name, 1), class'Mesh', true)); if (Distant[I] == None) Distant[I] = Shape; }
+	A.Skin = Finer(A.Skin);
+	for (I = 0; I < ArrayCount(A.MultiSkins); I++) if (A.MultiSkins[I] != None) A.MultiSkins[I] = Finer(A.MultiSkins[I]);
+}
+// Those far away get by with a lighter model
+function Lighten()
+{
+	local Pawn P; local Carcass C;
+	foreach AllActors(class'Pawn', P) Fit(P);
+	foreach AllActors(class'Carcass', C) Fit(C);
+}
+function Fit(Actor A)
+{
+	local int I; local float Far; local Mesh Shape;
+	if (A.Mesh == None || A.bHidden) return;
+	Far = VSize(A.Location - Me.Location) / FMax(A.DrawScale, 0.1);
+	for (I = 0; I < ArrayCount(Close) && Close[I] != None; I++)
+	{
+		if (A.Mesh == Close[I] && Far > 700) Shape = Distant[I]; else if (A.Mesh == Distant[I] && Far < 600) Shape = Close[I]; else continue;
+		A.Mesh = Shape; return;
+	}
+}
+function Texture Finer(Texture X)
+{
+	local Texture Y;
+	if (X != None) Y = Texture(DynamicLoadObject("EnhancedLife." $ X.Name, class'Texture', true));
+	if (Y != None) return Y;
+	return X;
+}
+
 // ---- lights that move
 
 function Watch(Actor A) { Shining[Last] = A; Last = (Last + 1) % ArrayCount(Shining); }
@@ -220,13 +268,15 @@ function Shine(float Delta)
 }
 function Kindle()
 {
-	local int I; local EnhancedNotice N; local EnhancedLamp L; local EnhancedGlow G; local EnhancedShadow S;
+	local int I; local EnhancedNotice N; local EnhancedLamp L; local EnhancedGlow G; local EnhancedShadow S; local Pawn P; local Carcass C;
 	foreach AllActors(class'EnhancedLamp', L) L.Destroy(); // left over in a saved game
 	foreach AllActors(class'EnhancedGlow', G) G.Destroy();
 	foreach AllActors(class'EnhancedShadow', S) if (S.Lamp != None || S.Mod == None) S.Destroy();
 	for (I = 0; I < ArrayCount(Lamp); I++) Lamp[I] = Spawn(class'EnhancedLamp');
 	for (I = 0; I < ArrayCount(Glow); I++) { Glow[I] = Spawn(class'EnhancedGlow'); Glow[I].bHidden = true; }
 	N = Spawn(class'EnhancedNotice'); N.Mod = self;
+	foreach AllActors(class'Pawn', P) Flesh(P);
+	foreach AllActors(class'Carcass', C) Flesh(C);
 }
 // The models that the lamps reach are drawn once more, with their light
 function Spread()

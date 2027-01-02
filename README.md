@@ -18,13 +18,15 @@ NyLeve's Falls in version 227k, without the mod on the left and with it on the r
 | ![The lower village, before](docs/before-after/lower-village-before.jpg) | ![The lower village, after](docs/before-after/lower-village-after.jpg) |
 | ![The crashed ship, before](docs/before-after/ship-before.jpg) | ![The crashed ship, after](docs/before-after/ship-after.jpg) |
 | ![The falls, before](docs/before-after/falls-before.jpg) | ![The falls, after](docs/before-after/falls-after.jpg) |
+| ![A Brute, before](docs/before-after/brute-before.jpg) | ![A Brute, after](docs/before-after/brute-after.jpg) |
+| ![A Nali, before](docs/before-after/nali-before.jpg) | ![A Nali, after](docs/before-after/nali-after.jpg) |
 | ![Inside a Nali house, before](docs/before-after/house-before.jpg) | ![Inside a Nali house, after](docs/before-after/house-after.jpg) |
 
 ## Install
 
 1. Install Unreal from OldUnreal. Their [installers](https://github.com/OldUnreal/FullGameInstallers/releases) for Windows, macOS and Linux download the original game and bring it to version 227. On a Mac you also need the [game app](https://github.com/OldUnreal/Unreal-testing/releases) itself. Start the game once to see that it runs.
 2. Download the mod, `UnrealEnhanced.zip`, from this repository's releases page (it isn't there yet) and unpack it.
-3. Copy the four files in its `System` folder into the game's own `System` folder:
+3. Copy the five files in its `System` folder into the game's own `System` folder:
 
    | System | Where it is |
    | --- | --- |
@@ -36,7 +38,7 @@ NyLeve's Falls in version 227k, without the mod on the left and with it on the r
    - *Unreal Enhanced*: the whole game from the beginning. The mod stays on from level to level.
    - *Unreal Enhanced: NyLeve's Falls*: straight to the enhanced level.
 
-To remove the mod, delete the same four files: `EnhancedArt.u`, `EnhancedLake.u`, `UnrealEnhanced.u` and `UnrealEnhanced.int`. Games saved with the mod need it to load.
+To remove the mod, delete the same five files: `EnhancedArt.u`, `EnhancedLake.u`, `EnhancedLife.u`, `UnrealEnhanced.u` and `UnrealEnhanced.int`. Games saved with the mod need it to load.
 
 It has only been tested on a Mac with Apple silicon, with version 227k.
 
@@ -47,6 +49,7 @@ It has only been tested on a Mac with Apple silicon, with version 227k.
 - Huts and granaries are furnished, and their doors open when you come near. Both big houses have a loft, and the upper village has a lookout tower. Five chests hold bandages, a flare or seeds.
 - Lakes ripple, reflect the cliffs and foam along the banks. Waterfalls have spray and mist. Under water the view is murky, with shafts of light.
 - Grass, ferns, bushes, creepers and trees grow around the upper village.
+- Creatures, characters and bodies have rounder models and skins with four times the resolution. They move as in the original.
 - Shots, explosions and moving lamps light up the models near them.
 - Characters cast shadows that follow the light.
 - Fences, barrels, carts and furniture break when you shoot them. Explosions open five walls of the big houses, and you, your shots and the creatures can go through the holes.
@@ -112,7 +115,7 @@ A separate tool works out the models and their light from the original map. Deve
 | `tools/` | From the map to the finished packages. The second line of each script says what it does |
 | `exporter/` | The tool that works out the models, as a patch for [Surreal Engine](https://github.com/dpjudas/SurrealEngine) at commit `a09dd007` |
 
-Nothing that comes from the game is in this repository, and neither are the models, because they are derived from its map. To build them you need a Mac, the game, and OldUnreal's 227 app for the Mac, whose own compiler makes the packages:
+Nothing that comes from the game is in this repository, and neither are the models, because they are derived from its map and its creatures. To build them you need a Mac, the game, and OldUnreal's 227 app for the Mac, whose own compiler makes the packages:
 
 ```sh
 # the exporter
@@ -120,6 +123,10 @@ git clone https://github.com/dpjudas/SurrealEngine.git engine
 git -C engine checkout a09dd007
 git -C engine apply "$PWD/exporter/surreal-engine.patch"
 cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release
+
+# what the tools need: Python with three packages, and the network that enlarges the skins
+python3 -m venv venv && venv/bin/pip install numpy scipy pillow
+mkdir -p out && curl -L -o out/x4plus.pth https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth
 
 # the models and the packages
 ENGINE=$PWD/engine GAME=/path/to/Unreal tools/all.sh
@@ -139,4 +146,5 @@ Most of the code was written with Claude, an AI model.
 
 - The code is under the licence in [LICENSE.md](LICENSE.md).
 - The exporter is an altered version of Surreal Engine by Magnus Norddahl, Lupert Everett and contributors.
+- The creatures' skins are enlarged with [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) by Xintao Wang and others (BSD licence).
 - Unreal is a trademark of Epic Games, Inc. The game and its content belong to their owners.

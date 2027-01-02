@@ -2,6 +2,7 @@
 class TestGrab extends Mutator;
 var string S; var transient bool bSame;
 var Enhanced E; var PlayerPawn P; var int N, K; var vector Was; var byte bSeen[8]; var Decoration D; var rotator R; var string What; var EnhancedProp C; var Decoration Kind[12]; var int Count;
+function string Alive() { local Pawn C; local int A, B, O; foreach AllActors(class'Pawn', C) if (C.Mesh != None && C != P) { if (Left(string(C.Mesh), 14) ~= "EnhancedLife.E") A++; else if (Left(string(C.Mesh), 14) ~= "EnhancedLife.F") B++; else O++; } return A $ " near " $ B $ " far " $ O $ " old"; }
 function string Get(string Key) { return Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), Key); }
 function Aim(vector At) { R = rotator(At - P.Location - vect(0,0,1) * P.EyeHeight); P.ClientSetRotation(R); P.SetRotation(R); P.ViewRotation = R; }
 function bool Near(vector At, float Off) // stands beside it and looks at it
@@ -37,9 +38,9 @@ Begin:
 	{
 		for (N = 0; N < ArrayCount(E.T); N++) if (E.T[N].bLight && E.T[N].E.Z > 9 && Near(E.T[N].P, 55 + E.T[N].E.X)) break;
 		Sleep(0.3); P.Grab(); Sleep(0.5); K = 56; E.Wake(K).SetLocation(E.T[K].P + vect(0,0,60)); Log("TRIAL saves holding " $ P.CarriedDecoration $ " " $ N $ " at " $ (E.Now[N] - P.Location));
-		bSame = true; P.ConsoleCommand("SaveGame 9"); Sleep(0.3);
+		bSame = true; Log("TRIAL saving, creatures " $ Alive()); P.ConsoleCommand("SaveGame 9"); Sleep(0.3);
 		if (bSame) { P.ClientTravel("?load=9", TRAVEL_Absolute, false); Sleep(40); }
-		Sleep(1); Log("TRIAL loaded: holds " $ P.CarriedDecoration $ " at " $ (E.Now[N] - P.Location) $ ", the other fell " $ (E.Now[K] - E.T[K].P) $ ", awake " $ Out());
+		Sleep(1); Log("TRIAL loaded: holds " $ P.CarriedDecoration $ " at " $ (E.Now[N] - P.Location) $ ", the other fell " $ (E.Now[K] - E.T[K].P) $ ", awake " $ Out() $ ", creatures " $ Alive());
 		P.Grab(); Sleep(3); Log("TRIAL put down: " $ (P.CarriedDecoration == None) $ " at " $ (E.Now[N] - P.Location) $ ", awake " $ Out());
 		Aim(E.Now[N]); Sleep(0.1); P.Grab(); Sleep(0.5); Log("TRIAL again: " $ P.CarriedDecoration $ " at " $ (E.Now[N] - P.Location));
 	}
