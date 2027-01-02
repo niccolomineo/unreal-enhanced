@@ -29,15 +29,16 @@ Every remade level follows these rules:
 
 1. **It stays Unreal.** Rules, music, enemies and the map underneath are the original ones.
 2. **Levels that haven't been remade look exactly like the stock game.**
-3. **Shapes are realistic,** with no large flat faces or hard borders between textures.
-4. **The original is the starting point** for textures, colours, lamps and the mood of the light.
-5. **Places look lived in.** Rooms are furnished, no two are the same, and everything is in proportion to the player.
-6. **Everything gets the same level of detail,** including creatures, people and bodies.
-7. **Things react.** They break and can be moved. Walls open only in chosen spots, because doors, secrets and enemy paths depend on them.
-8. **Nothing new gets in the way** of the player or the creatures, and models don't run through each other.
-9. **Particles appear only where something causes them.**
-10. **It runs smoothly.** Detail is highest where the player gets close.
-11. **Every level uses the same techniques,** as far as the engine allows: procedural noise, normal maps, roughness, ambient occlusion, HDRI skies, soft shadows, planar reflections, subsurface scattering, particles, volumetric light, motion blur and colour grading.
+3. **Shapes are realistic,** with no large flat faces.
+4. **Textures are seamless.** No joins show where they repeat or meet each other.
+5. **The original is the starting point** for textures, colours, lamps and the mood of the light.
+6. **Places look lived in.** Rooms are furnished, no two are the same, and everything is in proportion to the player.
+7. **Everything gets the same level of detail,** including creatures, people and bodies.
+8. **Things react.** They break and can be moved. Walls open only in chosen spots, because doors, secrets and enemy paths depend on them.
+9. **Nothing new gets in the way** of the player or the creatures, and models don't run through each other.
+10. **Particles appear only where something causes them.**
+11. **It runs smoothly.** Detail is highest where the player gets close.
+12. **Every level uses the same techniques,** as far as the engine allows: procedural noise, normal maps, roughness, ambient occlusion, HDRI skies, soft shadows, planar reflections, subsurface scattering, particles, volumetric light, motion blur and colour grading.
 
 <details>
 <summary><b>Levels</b>: 2 of 38 done</summary>
