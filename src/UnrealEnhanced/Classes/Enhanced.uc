@@ -403,7 +403,7 @@ function Spread()
 		if (S == "Gras" || S == "Shad") continue;
 		if (Glow[N].Of != I + 1)
 		{
-			bGround = S == "Rock" || S == "Hous" || S == "Wall" || S == "Hull" || S == "Move";
+			bGround = S == "Rock" || S == "Hous" || S == "Wall" || S == "Hull" || S == "Pool" || S == "Move";
 			if (bGround) Shape = Mesh(DynamicLoadObject(Art $ ".G" $ A[I].N $ "a", class'Mesh', true)); else Shape = Piece[I].Mesh;
 			bGround = bGround && Shape != None;
 			if (Shape == None) Shape = Piece[I].Mesh;

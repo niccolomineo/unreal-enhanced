@@ -4,7 +4,7 @@ var vector At[10]; var string What[10]; var int Step; var float Wait; var Player
 function Tick(float Delta)
 {
 	local EnhancedSound S; local EnhancedVoice V; local int N; local sound St; local byte Wet; local bool bStep; local name Z;
-	if (P == None) { foreach AllActors(class'PlayerPawn', P) break; foreach AllActors(class'Enhanced', E) break; if (P != None) { P.ReducedDamageType = 'All'; P.SetCollision(false, false, false); P.bCollideWorld = false; P.GotoState('CheatFlying'); } return; }
+	if (P == None) { foreach AllActors(class'PlayerPawn', P) break; foreach AllActors(class'Enhanced', E) break; if (P != None) { P.ReducedDamageType = 'All'; P.SetCollision(false, false, false); P.bCollideWorld = false; P.GotoState('CheatFlying'); if (EnhancedRikers(E) != None) Ship(); } return; }
 	Wait += Delta;
 	if (Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Quiet") == "1") { E.Ears.Room[0].bHeard = false; E.Ears.Room[1].bHeard = false; E.Ears.Next = 99; E.Ears.bAll = false; E.Ears.Ray = 0; for (N = 0; N < 2; N++) { E.Ears.Leaves[N].SoundVolume = 0; E.Ears.Cricket[N].SoundVolume = 0; } N = 0; }
 	if (Wait < 3) return;
@@ -20,6 +20,8 @@ function Tick(float Delta)
 	P.SetLocation(At[Step]); P.Velocity = vect(0,0,0); P.SetPhysics(PHYS_None); Step++;
 	P.PlaySound(Sound'metwalk1', SLOT_None, 2);
 }
+function Put(string S, float X, float Y, float Z) { What[Step] = S; At[Step].X = X; At[Step].Y = Y; At[Step].Z = Z; Step++; }
+function Ship() { Put("cell", -2545, 670, -202); Put("corridor", 2401, 106, -101); Put("sick bay", 96, -344, -203); Put("screens", 560, -560, -230); Put("crates", -364, -1475, -251); Put("shaft", -1350, -658, 336); Put("way out", -1001, -617, 336); What[Step] = ""; Step = 0; }
 defaultproperties
 {
 	At(0)=(X=5700,Y=-7500,Z=-1160)

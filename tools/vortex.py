@@ -127,6 +127,7 @@ def fit_skin(n): dxt.dds(SRC + 'Textures/%s.dds' % n, (fittings.paint(n) + .5).a
 def chart(c, atlas, x, y, first): return struct.pack('<8if', atlas, x, y, *c.size.tolist(), first, len(c.got[min(c.got)][0]), c.r.unlit, c.step)
 def three(n): return chr(48 + (n & 31)) + chr(48 + (n >> 5 & 31)) + chr(48 + (n >> 10))
 V = lambda v: '(X=%g,Y=%g,Z=%g)' % tuple(v)
+GLAZE = .5 # the brightest that a polished floor gets by itself
 CYCLE, LEVELS, ROUGH = 8, 5, 1.4 # pictures of a lamp that swells and ebbs; of one that flickers or is switched; how much coarser those are
 
 if __name__ == '__main__':
@@ -139,11 +140,16 @@ if __name__ == '__main__':
     for a in MOVERS:
         f = [f for f in BRUSH[a['name']] if not f[1] & 0x04000005 and short(f[0]) not in LEAVE]; new = [solid.region(t, -1, bool(g & 0x400000), pan[0] - B @ U, pan[1] - B @ V_, N, N @ c[0], U, V_, [c]) for t, g, B, N, U, V_, pan, c in f]; new = [r for r in new if r]
         if new: solid.meet(new, np.unique(np.round(np.concatenate([f[7] for f in f]), 3), axis=0)); R += new; own_by += [a['name']] * len(new); frames[a['name']] = (a.get('PrePivot', np.zeros(3)), turned(a.get('Rotation', (0, 0, 0))), a['Location'])
+        for f in BRUSH[a['name']]: # a screen that the game goes on showing, close to a wall: nothing sticks out of that behind it
+            if short(f[0]) not in LEAVE: continue
+            c = (f[7] - a.get('PrePivot', np.zeros(3))) @ turned(a.get('Rotation', (0, 0, 0))) + a['Location']; n = np.cross(c[1] - c[0], c[2] - c[0]); n /= np.linalg.norm(n)
+            for r, o in zip(R, own_by):
+                if o is None and abs(n @ r.N) > .99 and .05 < (c @ r.N).mean() - r.d < 6: r.bare = r.bare.union(solid.g.Polygon(np.stack([c @ r.X, c @ r.Y], 1)).buffer(1))
     lamps = [a for a in L.actors if a['class'] in ('Light', 'TriggerLight', 'Spotlight') and 'Location' in a and not a.get('bSpecialLit')]; vary = [a for a in lamps if a['class'] == 'TriggerLight' or a.get('LightType', 1) != 1]; number = {id(a): i for i, a in enumerate(vary)}
     shining = [struct.pack('<8f2i', *a['Location'], *hue(a.get('LightHue', 0), a.get('LightSaturation', 255), a.get('LightBrightness', 64)), 25 * (a.get('LightRadius', 64) + 1), 5, a.get('LightEffect', 0), number.get(id(a), -1)) for a in lamps]
     with Pool(10) as pool:
         used = {r.tex for r in R}; skins = pool.map_async(skin, sorted(used)); about_ = pool.apply_async(furnish); stages = pool.map(one, R, chunksize=8); still = [i for i in range(len(R)) if not own_by[i]]; parts = dict(zip(still, pool.map(cells, [(R[i], stages[i]) for i in still], chunksize=32))); say(len(R), 'walls', [sum(len(s[l][0]) for s in stages) for l in range(3)], 'triangles')
-        cuts = [(R[k], cell, got) for k, c in parts.items() for cell, got in c.items()]; charts = [Chart(r, got, 8 if r.zone in FAR else 1) for r, _, got in cuts]; keys = [(r.zone, *cell) for r, cell, _ in cuts]
+        cuts = [(R[k], cell, got) for k, c in parts.items() for cell, got in c.items()]; charts = [Chart(r, got, 8 if r.zone in FAR else .5 if r.mirror else 1) for r, _, got in cuts]; level = {r.zone: r.d for r in R if r.mirror}; keys = [(r.zone, *cell, *('M' if r.mirror else 'B' if c.hi[2] < level.get(r.zone, -1e9) + 1 else '')) for (r, cell, _), c in zip(cuts, charts)] # what lies under a mirror is left out of what that shows
         charts += [Chart(R[i], dict(enumerate(stages[i])), 1, frames[own_by[i]]) for i in range(len(R)) if own_by[i]]; keys += [o for o in own_by if o]
         # Things stand on what rises from the floor, not on the plane of it
         ground = [solid.place(R[i], stages[i][0][0]) for i in still if R[i].N[2] > .99]; ground = np.concatenate([np.stack([t.min(1)[:, 0], t.min(1)[:, 1], t.max(1)[:, 0], t.max(1)[:, 1], t.max(1)[:, 2]], 1) for t in ground])
@@ -168,11 +174,12 @@ if __name__ == '__main__':
         for i, k in enumerate(keys):
             if k in fit: whole[k] = np.maximum(whole[k], most[i]) # these stay in one piece
         for i, k in enumerate(keys): m = whole[k] if k in fit else most[i]; first = int(m.argmax()); group[(k if isinstance(k, tuple) else (k,)), state(vary[first]) if m[first] > .035 else ()].append(i)
-        models, jobs, atlases, sheets, looked_into, of = [], [], [], [], set(), [0] * len(charts); order = sorted(group, key=str)
+        models, jobs, atlases, sheets, looked_into, of, glaze = [], [], [], [], set(), [0] * len(charts), collections.defaultdict(list); order = sorted(group, key=str)
         for (k, wane) in order:
-            mine = [charts[i] for i in group[k, wane]]; frame = mine[0].frame; taken = sum(m[0].split('Z')[0] == k[0] for m in models); name = k[0] if k[0] in fit else k[0] + 'Z%d' % taken if frame is not None else 'Hull%03d' % len(models)
+            mine = [charts[i] for i in group[k, wane]]; frame = mine[0].frame; taken = sum(m[0].split('Z')[0] == k[0] for m in models); name = k[0] if k[0] in fit else k[0] + 'Z%d' % taken if frame is not None else ('Pool%03d' if k[-1] == 'M' else 'Hull%03d') % len(models)
             if wane: [c.fit(c.step * ROUGH) for c in mine]
-            if name in fit or frame is None and k[0] in FAR: looked_into.add(name)
+            shiny = name[:4] == 'Pool'
+            if name in fit or shiny or frame is None and k[0] in FAR: looked_into.add(name)
             at = pack_([tuple(c.size) for c in mine]); steps = [c.step for c in mine]
             for f in (1.15, 1.3): # half the picture if the light need only be a little coarser for that
                 [c.fit(s * f) for c, s in zip(mine, steps)]; less = pack_([tuple(c.size) for c in mine])
@@ -181,9 +188,11 @@ if __name__ == '__main__':
             W, H, spots = at; lo, hi = np.min([c.lo for c in mine], 0), np.max([c.hi for c in mine], 0); mid = fit[name] if name in fit else np.round((lo + hi) / 2) if frame is None else frame[2]; stage = [collections.defaultdict(list) for _ in range(3)]
             for i, c, (x, y) in zip(group[k, wane], mine, spots):
                 of[i] = len(models); sheets.append((i, chart(c, len(models), x, y, int(counts[i]))))
-                for q, t, p, s, n in c.skins(): stage[q][own(c.r.tex)].append((t - (mid if frame is None else 0), p, (s + (x, y)) / (W, H), n))
+                if shiny: glaze[name].append((c, x, y))
+                for q, t, p, s, n in c.skins(): s = (s + (x, y)) / (W, H); stage[q]['FitBlob' if shiny else own(c.r.tex)].append((t - (mid if frame is None else 0), s if shiny else p, s, n))
             with_ = [i for i in np.argsort(-most[group[k, wane]].max(0)) if wane and state(vary[i])[:2] == wane[:2]][:6]; weight = np.zeros((16, 6), 'f4')
             for f in range(wane[2] if wane else 1): weight[f, :len(with_)] = [.6 + .39 * math.sin(2 * math.pi * (f / CYCLE + vary[i].get('LightPhase', 0) / 256)) if wane[0] == 'P' else f / (LEVELS - 1) for i in with_]
+            if shiny: mid = mid + [0, 0, .4] # just over the mirror
             atlases.append(struct.pack('<4i6i', W, H, wane[2] if wane else 1, len(with_), *([int(i) for i in with_] + [0] * 6)[:6]) + weight.tobytes()); models.append((name, mid, lo, hi, wane, W, H, [sorted(s) for s in stage]))
             jobs += [(name + 'abc'[q], [tuple(np.concatenate(x) for x in zip(*stage[q][t])) for t in sorted(stage[q])]) for q in range(3) if stage[q]]
         say(len(models), 'models', round(sum(m[5] * m[6] for m in models) / 1e6, 1), 'M dots,', round(sum(m[5] * m[6] * (m[4][2] if m[4] else 1) for m in models) / 1e6, 1), 'with all states of the lamps;', sum(bool(m[4]) for m in models), 'change'); made = pool.map(obj, jobs, chunksize=4); say('most corners', max(a for a, _ in made), 'most triangles', max(b for _, b in made))
@@ -193,6 +202,12 @@ if __name__ == '__main__':
         for name, *_, wane, W, H, _ in models:
             n = wane[2] if wane else 1; l = raw[at:at+W*H*3*n].reshape(n, H, W, 3); at += W * H * 3 * n
             if name[:3] == 'Kit': tone[name] = min(1, max(np.percentile(l, 99.5) / 235, .15)); l = np.minimum(l / tone[name], 255).astype('u1') # room to get lighter where one carries it
+            if name in glaze: # a mirror shows through this one: floor and light in one picture, which is added to what it shows
+                face = np.zeros((H, W, 3))
+                for c, x, y in glaze[name]:
+                    w, h = c.size; i, j = np.meshgrid(np.arange(w) + .5, np.arange(h) + .5); u = np.stack([(c.o[0] + i) * c.step, (c.o[1] + j) * c.step, np.ones_like(i)], -1) @ c.r.M.T; im = Image.open('keep/tex/%s.%s.png' % (c.r.tex.split('.')[0], short(c.r.tex))).convert('RGB'); a, b = (2 * k for k in SIZE[c.r.tex])
+                    im = np.asarray(im.resize((a, b), Image.Resampling.BOX), float) / 255; face[y:y+h, x:x+w] = im[(u[..., 1] * 2).astype(int) % b, (u[..., 0] * 2).astype(int) % a]
+                l = np.minimum(2 * face * l / GLAZE, 255).astype('u1')
             for f in range(n): lit.append((name + '_%d' % f if wane else name, l[f]))
         glow = raw[at:].view('<f4').reshape(-1, 3); pool.map(light_, lit, chunksize=4); skins.get(); fits = pool.map(fit_skin, sorted({'Fit' + c.r.tex[4:] for c in charts if isinstance(c, Bit)})); Image.fromarray((fittings.blob() + .5).astype('u1')).quantize(256).save(SRC + 'Textures/FitBlob.pcx')
         for name, p, e in blobs: # the shade under each thing, to be taken away with it
@@ -211,7 +226,7 @@ if __name__ == '__main__':
     for name, _, _, _, _, _, _, stage in models: # no name may be one of EnhancedArt's: the compiler takes the first it finds
         for q in (2, 1, 0):
             if not stage[q]: continue
-            m = name + 'abc'[q]; execs += ['#exec MESH MODELIMPORT STATICMESH MODELFILE="../EnhancedVortex/Models/%s.obj" UV2="../EnhancedVortex/Models/%s_uv2.obj" NAME=%s' % (m, m, m)] + ['#exec STATICMESH UV2 MESH=%s MODE=UV2_TextureOverlay STYLE=STY_Modulated' % m] * (name[:5] != 'Shade')
+            m = name + 'abc'[q]; execs += ['#exec MESH MODELIMPORT STATICMESH MODELFILE="../EnhancedVortex/Models/%s.obj" UV2="../EnhancedVortex/Models/%s_uv2.obj" NAME=%s' % (m, m, m)] + ['#exec STATICMESH UV2 MESH=%s MODE=UV2_TextureOverlay STYLE=STY_Modulated' % m] * (name[:5] != 'Shade' and name not in glaze)
             for i, t in enumerate(stage[q]):
                 execs.append('#exec MESHMAP SETTEXTURE MESHMAP=%s NUM=%d TEXTURE=%s' % (m, i, t))
                 if i: execs.append('#exec STATICMESH GROUP NAME=%s INDEX=%d FLAGS="" TEX=%d SMOOTH=0' % (m, i, i))

@@ -1,18 +1,21 @@
 // What only the Vortex Rikers has: lamps that swell, flicker and get switched, fog around them, sparks and steam
 class EnhancedRikers extends EnhancedDecks;
+#exec TEXTURE IMPORT NAME=Dark FILE="../UnrealEnhanced/Textures/Dark.png" MIPS=OFF
 struct HazeIs { var vector P, C; var float Much; }; // where there is fog, of which colour
 struct LeakIs { var vector P, Way; };
 var array<Texture> Shown; var array<int> First, At; // pictures of the light on the models of Wane: where those of each begin, and which one it has now
 var array<Light> Lit_; var array<float> Until, Level_; // the lamp of each that flickers or is switched; for the first kind, how long it stays as it is
 var array<HazeIs> Haze; var array<LeakIs> Leak;
 var transient bool bAir; var float Spark;
+var transient Texture Polish, Grain; var transient EnhancedMirror Mirror; // that of the floors that are mirrors, and what they show
 var transient Light Near[10]; var transient float Find; // the steady lamps that give most light where the player is
 
 function Begin()
 {
-	local int I, K, N; local Light O; local string S;
+	local int I, K, N; local Light O; local string S; local Texture None_;
 	foreach AllActors(class'Light', O) // the engine's own fog looks wrong on models: ours takes its place
 		if (O.VolumeBrightness > 0) { Haze[I].P = O.Location; Haze[I].C = Hue(O.LightHue, O.LightSaturation); Haze[I].Much = O.VolumeBrightness / 128.0; O.VolumeBrightness = 0; I++; }
+	for (I = 0; I < Models; I++) if (Left(A[I].N, 4) == "Pool") { Piece[I].Style = STY_Translucent; Piece[I].ScaleGlow = 0.5; Piece[I].MultiSkins[0] = Piece[I].Sprite; Piece[I].Sprite = None_; } // GLAZE of vortex.py
 	for (I = 0; I < Array_Size(Wane); I++)
 	{
 		First[I] = N; At[I] = -1; Until[I] = 0; Level_[I] = 1;
@@ -20,6 +23,25 @@ function Begin()
 		for (K = 0; K < Wane[I].Count; K++) Shown[N++] = Texture(DynamicLoadObject(S $ K, class'Texture'));
 		if (Wane[I].Kind > 0) foreach AllActors(class'Light', O) if (O.Name == Wane[I].By) Lit_[I] = O;
 	}
+}
+// A mirror shows nothing while its texture is hidden: that one turns black and see-through instead, which comes to the same for all other surfaces, and our floors lie over the mirrors like a glaze
+function Dress()
+{
+	local int I; local Texture None_;
+	Super.Dress();
+	for (I = 0; I < Array_Size(Hide); I++) if (Hide[I].N == 'Blakm_d') Polish = Hidden[I];
+	if (Polish != None) { Polish.bInvisible = false; Polish.bTransparent = true; Polish.AnimCurrent = Texture'Dark'; Grain = Polish.DetailTexture; Polish.DetailTexture = None_; Mirror = new class'EnhancedMirror'; Mirror.Mod = self; Polish.PortalModifier = Mirror; }
+}
+function Sighted()
+{
+	local int I;
+	for (I = 0; I < Models && Mirror != None; I++) if (!Piece[I].bHidden && Piece[I].Style == STY_Translucent) { Mirror.Floor = Box[I].Min.Z; return; }
+}
+event NotifyLevelChange()
+{
+	local Texture None_; local PortalModifier No;
+	if (bOn && Polish != None) { Polish.bTransparent = false; Polish.AnimCurrent = None_; Polish.DetailTexture = Grain; Polish.PortalModifier = No; }
+	Super.NotifyLevelChange();
 }
 function vector Hue(float H, float S) // as the engine reads it
 {
@@ -49,7 +71,7 @@ function Stir(float Delta)
 			default: if (Lit_[I] == None) K = 0; else K = Clamp(float(Lit_[I].LightBrightness) / Max(Lit_[I].Default.LightBrightness, 1) * (Wane[I].Count - 1) + 0.5, 0, Wane[I].Count - 1);
 		}
 		if (K == At[I] || Piece[Wane[I].Of].bHidden) continue;
-		At[I] = K; Piece[Wane[I].Of].Sprite = Shown[First[I] + K];
+		At[I] = K; if (Piece[Wane[I].Of].Style == STY_Translucent) Piece[Wane[I].Of].MultiSkins[0] = Shown[First[I] + K]; else Piece[Wane[I].Of].Sprite = Shown[First[I] + K];
 	}
 }
 // A broken tube: it burns for a while, then goes off and on a few times

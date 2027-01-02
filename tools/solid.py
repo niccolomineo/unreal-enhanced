@@ -20,10 +20,14 @@ def regions(L, size, leave):
         if leave(s, t, z): continue
         N, d = np.array(n['plane'][:3]), n['plane'][3]; U, V = L.vectors[s['u']], L.vectors[s['v']]; B = L.points[s['base']]; w, h = size(t)
         a, b = (s['pan'][0] - B @ U) % w, (s['pan'][1] - B @ V) % h
-        got[t, z, tuple(np.round(N, 3) + 0), round(d * 4), tuple(np.round(U, 3) + 0), tuple(np.round(V, 3) + 0), round(a * 2) % (2 * w), round(b * 2) % (2 * h), s['flags'] & 0x400000].append((n, a, b, N, d, U, V))
-    return [r for r in (region(k[0], k[1], bool(k[-1]), *l[0][1:], [L.corners(n) for n, *_ in l]) for k, l in got.items()) if r]
+        got[t, z, tuple(np.round(N, 3) + 0), round(d * 4), tuple(np.round(U, 3) + 0), tuple(np.round(V, 3) + 0), round(a * 2) % (2 * w), round(b * 2) % (2 * h), s['flags'] & 0x8400000].append((n, a, b, N, d, U, V))
+    R = []
+    for k, l in got.items():
+        r = region(k[0], k[1], bool(k[-1] & 0x400000), *l[0][1:], [L.corners(n) for n, *_ in l])
+        if r: r.mirror = bool(k[-1] & 0x8000000); R.append(r)
+    return R
 def region(tex, zone, unlit, a, b, N, d, U, V, faces):
-    r = Region(); r.tex, r.zone, r.unlit, r.N, r.d = tex, zone, unlit, unit(N), d; X = U - r.N * (U @ r.N)
+    r = Region(); r.tex, r.zone, r.unlit, r.N, r.d = tex, zone, unlit, unit(N), d; r.mirror, r.bare = False, g.Polygon(); X = U - r.N * (U @ r.N)
     r.X = unit(X if np.linalg.norm(X) > 1e-4 else np.cross(r.N, [1, 0, 0] if abs(r.N[0]) < .9 else [0, 1, 0])); r.Y = np.cross(r.N, r.X)
     r.M = np.array([[U @ r.X, U @ r.Y, a + r.d * (U @ r.N)], [V @ r.X, V @ r.Y, b + r.d * (V @ r.N)]]) # from the plane to the texture
     flat = [g.Polygon(np.stack([c @ r.X, c @ r.Y], 1)) for c in faces]; whole = polys(shapely.union_all([p if p.is_valid else p.buffer(0) for p in flat], grid_size=1/64))
@@ -125,6 +129,7 @@ def shape(r, recipe, size, full=True):
     if s < 1e-3: return np.concatenate(T), np.concatenate(glow)
     I = np.linalg.inv(A); off = -I @ r.M[:, 2]; to = lambda p, i, j: (np.asarray(p, float) + [i * size[0], j * size[1]]) @ I.T + off; tall = min(1 / s, 2) # dots to units
     room = whole if rim is None else whole.difference(lines.buffer(m + .3, cap_style='square', join_style='mitre', mitre_limit=2))
+    room = room.difference(r.bare) # where something of the game hangs just before the wall
     if room.area < 4: return np.concatenate(T), np.concatenate(glow)
     c = np.array(shapely.envelope(room).exterior.coords) @ A.T + r.M[:, 2]; x0, y0 = np.floor(c.min(0) / size).astype(int) - 1; x1, y1 = np.floor(c.max(0) / size).astype(int) + 1
     tiles = [(i, j) for i in range(x0, x1 + 1) for j in range(y0, y1 + 1)]; shapely.prepare(room)

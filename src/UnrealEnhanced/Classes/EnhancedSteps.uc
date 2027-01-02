@@ -23,7 +23,7 @@ simulated static function bool OverrideFootstep(Pawn Other, out Sound Step, out 
 	{
 		T = Other.GroundTexture;
 		if (T == None) Other.TraceSurfHitInfo(Other.Location, Other.Location - vect(0,0,1) * (Other.CollisionHeight + 30),,, T);
-		K = Of(T);
+		if (T == None && Mover(Other.Base) != None) K = 3; else K = Of(T); // lifts and hatches
 	}
 	if (K == 5 && FRand() < 0.5) Step = Sound(DynamicLoadObject("Footsteps.Grass_leaves1_0" $ (1 + Rand(4)), class'Sound')); // there are only two of grass alone
 	else Step = Sound(DynamicLoadObject(class'FootStepManager'.Default.FootStepSounds[(K - 1) * 4 + Rand(4)], class'Sound'));

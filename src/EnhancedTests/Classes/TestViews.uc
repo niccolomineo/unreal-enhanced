@@ -21,7 +21,7 @@ function PostBeginPlay()
 function Timer()
 {
 	local Texture T;
-	foreach AllObjects(class'Texture', T) Log("STATE " $ T $ " " $ T.bInvisible $ " " $ T.DetailTexture $ " " $ T.MacroTexture);
+	foreach AllObjects(class'Texture', T) Log("STATE " $ T $ " " $ T.bInvisible $ " " $ T.DetailTexture $ " " $ T.MacroTexture $ " " $ T.bTransparent $ " " $ (T.AnimNext == None && T.AnimCurrent != None && T.AnimCurrent != T) $ " " $ T.PortalModifier);
 	Log("STATE end");
 }
 function float Cut(out string S, string Mark)
