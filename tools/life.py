@@ -7,10 +7,10 @@ from upkg import Package
 import dxt, flesh, larger
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = HERE + '/src/EnhancedLife/'; KEEP = HERE + '/keep/'; GAME = HERE + '/Unreal.app/Contents/Resources/System/UnrealShare.u'; NET = HERE + '/keep/x4plus.pth' # see larger.py
 # model: (the picture of it to start from (None: the one with the least stretched skin), bones, times each face is divided in four, relief)
-ALL = {'Brute1': (2, 26, 2, .35), 'Nali1': (30, 30, 2, .35), 'Tentacle1': (141, 32, 3, .6), 'Manta1': (26, 24, 2, .4), 'Rabbit': (0, 12, 3, .2), 'Bird': (0, 8, 2, .1), 'AmbientFish': (0, 5, 2, .05), 'Firefly': (0, 4, 1, 0),
+ALL = {'Brute1': (2, 26, 2, .35), 'Nali1': (30, 30, 2, .35), 'Tentacle1': (141, 32, 3, .6), 'Manta1': (26, 24, 2, .4), 'Rabbit': (0, 12, 3, .2), 'Bird': (0, 8, 2, .1), 'AmbientFish': (0, 5, 2, .05), 'Firefly': (0, 4, 1, 0), 'Skaarjw': (388, 44, 2, .35),
     'DeadMale1': (None, 26, 2, .2), 'DeadMale2': (None, 26, 2, .2), 'DeadMale3': (None, 26, 2, .2), 'Fem1Body': (None, 26, 2, .2)}
 # what is left of them
-ALL.update({n: (0, 1, 2, .2) for n in 'BruteHead BruteFoot BruteHand BrutePiece NaliHead NaliFoot NaliHand1 NaliHand2 NaliLeg NaliPart MantaHead MantaPart MantaTail MantaWing1 MantaWing2 TentArm TentBody TentHead TentPart Arm1M leg1M ThighM Male1Head FemHead1 LiverM stomachM PHeartM CowBody1 CowBody2 BigChunk1 bigchunk2'.split()})
+ALL.update({n: (0, 1, 2, .2) for n in 'BruteHead BruteFoot BruteHand BrutePiece NaliHead NaliFoot NaliHand1 NaliHand2 NaliLeg NaliPart MantaHead MantaPart MantaTail MantaWing1 MantaWing2 TentArm TentBody TentHead TentPart Arm1M leg1M ThighM Male1Head FemHead1 LiverM stomachM PHeartM CowBody1 CowBody2 BigChunk1 bigchunk2 SkaarjHead SkaarjBody SkaarjHand SkaarjTail SkaarjLeg Body1'.split()})
 P = Package(GAME)
 MORE = {'Brute3': P, 'JNali2': P, **{n: Package('%s/home/Library/Application Support/Unreal/Textures/%s.utx' % (HERE, p)) for n, p in (('male1gib', 'Male1Skins'), ('male2gib', 'Male2Skins'), ('Kristoph', 'Male2Skins'), ('male3gib', 'Male3Skins'), ('femgib1', 'Female1Skins'))}} # skins that some of them wear instead, and where they are
 def skin(name): return Image.fromarray((lambda a, c: c[a])(*P.skin(name)))
@@ -38,8 +38,11 @@ def make(name):
     flesh.psa(OUT + 'Models/%s.psa' % name, R, t, pivot, [(s['name'], s['group'], s['start'], s['count'], s['rate']) for s in m['seqs']])
     L += ['ANIM IMPORT ANIM=A%s ANIMFILE="../EnhancedLife/Models/%s.psa" COMPRESS=1 MAXKEYS=999999 IMPORTSEQS=1' % (name, name), 'ANIM DIGEST ANIM=A%s' % name]
     for s in m['seqs']: L += ['ANIM NOTIFY ANIM=A%s SEQ=%s TIME=%.4f FUNCTION=%s' % (name, s['name'], a, b) for a, b in s['notes']]
+    blades = None
+    if name == 'Skaarjw': e = np.linalg.norm(V[:, F] - V[:, np.roll(F, 1, 1)], axis=-1); blades = (e.max(0) > 3 * np.maximum(np.median(e, 0), .3)).any(1) # what comes out of its arms
     for kind, n in (('E', levels), ('F', levels - 1)) if len(F) * 4**levels > 2000 else (('E', levels),): # F: for when it is far away
-        F2, Q, UV2, S = flesh.finer(F, V[rest], UV, n); mat2 = np.repeat(mat, 4**n)
+        F2, Q, UV2, S = flesh.finer(F, V[rest], UV, n, flat=blades); mat2 = np.repeat(mat, 4**n)
+        if blades is not None: k = ~np.repeat(blades, 4**n); F2, UV2, mat2 = (np.concatenate([a[k], b[blades]]) for a, b in ((F2, F), (UV2, UV), (mat2, mat))) # in one piece each: points in between would not stay in line as it slides out
         if relief: # what the skin shows as dark lies deeper
             d = np.zeros(len(Q)); c = np.zeros(len(Q))
             for k, x in enumerate(m['mats']):

@@ -308,6 +308,7 @@ function Flesh(Actor A)
 	Shape = Mesh(DynamicLoadObject("EnhancedLife.E" $ S, class'Mesh', true));
 	if (Shape == None) return;
 	A.Mesh = Shape;
+	if (A.AmbientGlow < 20) A.AmbientGlow = 20; // the side away from the lamps was pitch black, which the walls around no longer are
 	for (I = 0; I < ArrayCount(Close) - 1 && Close[I] != None && Close[I] != Shape; I++);
 	if (Close[I] == None) { Close[I] = Shape; Distant[I] = Mesh(DynamicLoadObject("EnhancedLife.F" $ Mid(Shape.Name, 1), class'Mesh', true)); if (Distant[I] == None) Distant[I] = Shape; }
 	A.Skin = Finer(A.Skin);

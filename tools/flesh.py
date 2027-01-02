@@ -90,9 +90,10 @@ def loop(F, n, hard): # Loop's subdivision: new faces, the matrix that makes the
     G = []
     for a, b, c in F: x, y, z = (mid[(min(p, q), max(p, q))] for p, q in ((a, b), (b, c), (c, a))); G += [(a, x, z), (x, b, y), (z, y, c), (x, y, z)]
     return np.array(G), sp.csr_matrix((X, (I, J)), (n + len(mid), n)), new
-def finer(F, P, UV, levels, least=80, hold=0.5): # UV: faces, 3, 2. hold: how closely the new skin passes through the old corners
+def finer(F, P, UV, levels, least=80, hold=0.5, flat=None): # UV: faces, 3, 2. hold: how closely the new skin passes through the old corners. flat: faces that stay as they are
     hard = sharp(F, P, least); S = sp.identity(len(P), format='csr')
     for _ in range(levels):
+        if flat is not None: hard = hard | {(min(t[k], t[k-1]), max(t[k], t[k-1])) for t in F[flat] for k in range(3)}; flat = np.repeat(flat, 4)
         F, M, hard = loop(F, S.shape[0], hard); S = M @ S
         a, b, c = UV[:, 0], UV[:, 1], UV[:, 2]; x, y, z = (a + b) / 2, (b + c) / 2, (c + a) / 2; UV = np.stack([np.stack(t, 1) for t in ((a, x, z), (x, b, y), (z, y, c), (x, y, z))], 1).reshape(-1, 3, 2)
     A = S[:len(P)]; C = np.stack([sl.spsolve((A.T @ A + 0.01 * sp.identity(len(P))).tocsc(), A.T @ P[:, k] + 0.01 * P[:, k]) for k in range(3)], 1)
