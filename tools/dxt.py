@@ -23,15 +23,21 @@ def colours(B): # B: tiles, 16, 3
 def cover(A): # A: tiles, 16
     hi, lo = A.max(1), A.min(1); same = hi == lo; i = np.round((hi[:, None] - A) / np.maximum(hi - lo, 1)[:, None] * 7).astype('u8'); i = np.array([0, 2, 3, 4, 5, 6, 7, 1], 'u8')[i]; i[same] = 0
     return (hi.astype('u8') | lo.astype('u8') << np.uint64(8) | (i << (np.uint64(16) + np.uint64(3) * np.arange(16, dtype='u8'))).sum(1, dtype='u8')).astype('<u8')
-def dds(path, a): # a: h, w, 3 or 4 bytes, both sides powers of two
-    clear = a.shape[-1] == 4 and a[..., 3].min() < 255; h, w = a.shape[:2]; data, n, f = b'', 0, a.astype('f4')
+def thick(f, full): # the smaller copies of what has holes would lose ever more of it: as much as in the whole picture stays above a half
+    lo, hi = 1, 8
+    for _ in range(12): s = (lo + hi)/2; lo, hi = (s, hi) if (f[..., 3]*s > 127.5).mean() < full else (lo, s)
+    g = f.copy(); g[..., 3] = np.minimum(g[..., 3]*lo, 255); return g
+def dds(path, a, holes=False): # a: h, w, 3 or 4 bytes, both sides powers of two. holes: it is drawn or not, nothing in between
+    full = (a[..., 3] > 127).mean() if holes else 0; clear = a.shape[-1] == 4 and a[..., 3].min() < 255; h, w = a.shape[:2]; data, n, f = b'', 0, a.astype('f4')
     while True:
-        hh, ww = f.shape[:2]; B = tiles((np.pad(f, ((0, -hh % 4), (0, -ww % 4), (0, 0)), 'edge') + 0.5).astype('u1')); c = colours(B[..., :3]); n += 1
+        hh, ww = f.shape[:2]; g = thick(f, full) if holes and n else f; B = tiles((np.pad(g, ((0, -hh % 4), (0, -ww % 4), (0, 0)), 'edge') + 0.5).astype('u1')); c = colours(B[..., :3]); n += 1
         if clear: r = np.zeros(len(c), [('a', '<u8'), ('c', c.dtype)]); r['a'] = cover(B[..., 3]); r['c'] = c; c = r
         data += c.tobytes()
         if hh == ww == 1: break
+        if holes: f = f.copy(); f[..., :3] *= f[..., 3:] # what is not there has no colour to give
         if hh > 1: f = (f[::2] + f[1::2]) / 2
         if ww > 1: f = (f[:, ::2] + f[:, 1::2]) / 2
+        if holes: f[..., :3] /= np.maximum(f[..., 3:], 1e-3)
     open(path, 'wb').write(struct.pack('<4s7I44x', b'DDS ', 124, 0xA1007, h, w, h * w // (1 if clear else 2), 0, n) + struct.pack('<2I4s5I', 32, 4, b'DXT5' if clear else b'DXT1', 0, 0, 0, 0, 0) + struct.pack('<5I', 0x401008, 0, 0, 0, 0) + data)
 if __name__ == '__main__':
     from PIL import Image

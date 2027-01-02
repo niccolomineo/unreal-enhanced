@@ -3631,10 +3631,10 @@ index 00000000..f5fff46b
 +}
 diff --git a/SurrealEngine/Render/ModExport.cpp b/SurrealEngine/Render/ModExport.cpp
 new file mode 100644
-index 00000000..7b3065d1
+index 00000000..8adcf824
 --- /dev/null
 +++ b/SurrealEngine/Render/ModExport.cpp
-@@ -0,0 +1,1361 @@
+@@ -0,0 +1,1469 @@
 +#include "Precomp.h"
 +#include "ModExport.h"
 +#include "NaturalRock.h"
@@ -3673,7 +3673,7 @@ index 00000000..7b3065d1
 +struct ModExport::Bvh
 +{
 +	struct Node { vec3 Lo, Hi; int First = 0, Count = 0; }; // Count = 0: First and First + 1 are its halves
-+	struct Tri { vec3 A, B, C; bool Sky; };
++	struct Tri { vec3 A, B, C; bool Sky, Leafy = false; };
 +	std::vector<Node> Nodes;
 +	std::vector<Tri> Tris;
 +
@@ -3760,6 +3760,7 @@ index 00000000..7b3065d1
 +				const vec3 s = o - t.A, q = cross(s, e1);
 +				const float u = dot(s, p) / det, v = dot(d, q) / det, h = dot(e2, q) / det;
 +				if (u < 0.0f || v < 0.0f || u + v > 1.0f || h <= 0.0f || h >= distance) continue;
++				if (t.Leafy && ((uint32_t)(u * 6.0f) * 73856093u ^ (uint32_t)(v * 6.0f) * 19349663u ^ (uint32_t)i * 83492791u) * 2654435761u >> 24 > 110) continue; // what is between the leaves of the picture
 +				if (any) return 1;
 +				distance = h;
 +				if (where) *where = h;
@@ -4042,7 +4043,7 @@ index 00000000..7b3065d1
 +			if (range.Holes.Texture) continue;
 +			for (uint32_t i = range.First; i + 2 < range.First + (gap != gaps.end() ? gap->second : range.Count); i += 3)
 +			{
-+				const Bvh::Tri t = { casters->Vertices[casters->Indices[i]].Point, casters->Vertices[casters->Indices[i + 1]].Point, casters->Vertices[casters->Indices[i + 2]].Point, casters == &lighting.Sky };
++				const Bvh::Tri t = { casters->Vertices[casters->Indices[i]].Point, casters->Vertices[casters->Indices[i + 1]].Point, casters->Vertices[casters->Indices[i + 2]].Point, casters == &lighting.Sky, casters->Vertices[casters->Indices[i]].UV.x > 0.5f && casters == &lighting.Level };
 +				if (gap == gaps.end()) scene.Tris.push_back(t);
 +				if (!walls.count(which)) open.Tris.push_back(t);
 +			}
@@ -4189,7 +4190,10 @@ index 00000000..7b3065d1
 +	uint32_t* const keptIndices = natural.Indices;
 +	std::vector<NaturalTerrain::Chunk*> chunks;
 +	for (auto& c : natural.Chunks) chunks.push_back(c.get());
-+	auto levelOf = [&](const NaturalTerrain::Chunk* c) { const float d = length(c->Center - focus) - c->Radius; return d < 1500.0f ? 2 : d < 4200.0f ? 1 : 0; };
++	std::map<const NaturalTerrain::Chunk*, float> walked; // how near one gets to it
++	for (auto* c : chunks) walked[c] = 1e30f;
++	ParallelFor((int)chunks.size(), [&](int i) { float& near = walked.at(chunks[i]); for (const vec3& e : terrain.Plants.Eyes) near = std::min(near, length(e - chunks[i]->Center) - chunks[i]->Radius); });
++	auto levelOf = [&](const NaturalTerrain::Chunk* c) { const float d = length(c->Center - focus) - c->Radius; return d < 1500.0f ? 2 : d < 4200.0f || walked.at(c) < 300.0f ? 1 : 0; };
 +	std::vector<TerrainVertex> fineVertices;
 +	std::vector<uint32_t> fineIndices;
 +	{
@@ -4352,7 +4356,7 @@ index 00000000..7b3065d1
 +			for (const auto& tufts : c->Tufts)
 +				for (const auto& tuft : tufts)
 +				{
-+					if (level < 2) break;
++					if (level < 2 && walked.at(c) > 250.0f) break;
 +					uint32_t seed = tuft.Seed;
 +					auto random = [&] { seed = (seed ^ seed >> 15) * 2246822519u + 6361u; return (seed >> 8 & 0xffff) / 65535.0f; };
 +					const uint32_t* s = &source.Indices[tuft.Triangle];
@@ -4444,25 +4448,32 @@ index 00000000..7b3065d1
 +	});
 +	say("rock");
 +	// A cut-out texture cannot have light laid over it in that engine: it comes in so many colours instead, one above the other
++	auto nearest = [](const std::vector<vec3>& of, const vec3& c) { int best = 0; for (int i = 1; i < (int)of.size(); i++) if (length(of[i] - c) < length(of[best] - c)) best = i; return best; };
++	auto few = [&](std::vector<vec3>& all, int count) // so many colours that stand in for all
++	{
++		std::vector<vec3> chosen;
++		auto bright = [](const vec3& c) { return c.x + c.y + c.z; };
++		std::sort(all.begin(), all.end(), [&](const vec3& a, const vec3& b) { return bright(a) < bright(b); });
++		for (int i = 0; i < count && !all.empty(); i++) chosen.push_back(all[(size_t)((i + 0.5f) / count * all.size())]);
++		for (int round = 0; round < 12; round++)
++		{
++			std::vector<vec4> sums(chosen.size(), vec4(0.0f));
++			for (const vec3& c : all) sums[nearest(chosen, c)] += vec4(c, 1.0f);
++			for (size_t i = 0; i < chosen.size(); i++) if (sums[i].w > 0.0f) chosen[i] = sums[i].xyz() * (1.0f / sums[i].w);
++		}
++		return chosen;
++	};
 +	const int shades = 16;
 +	std::vector<vec3> palette;
++	std::string tinted;
 +	{
 +		std::vector<vec3> all;
 +		for (const Piece& m : meadows) all.insert(all.end(), m.Tones.begin(), m.Tones.end());
-+		auto bright = [](const vec3& c) { return c.x + c.y + c.z; };
-+		std::sort(all.begin(), all.end(), [&](const vec3& a, const vec3& b) { return bright(a) < bright(b); });
-+		for (int i = 0; i < shades && !all.empty(); i++) palette.push_back(all[(size_t)((i + 0.5f) / shades * all.size())]);
-+		auto nearest = [&](const vec3& c) { int best = 0; for (int i = 1; i < (int)palette.size(); i++) if (length(palette[i] - c) < length(palette[best] - c)) best = i; return best; };
-+		for (int round = 0; round < 12; round++)
-+		{
-+			std::vector<vec4> sums(palette.size(), vec4(0.0f));
-+			for (const vec3& c : all) sums[nearest(c)] += vec4(c, 1.0f);
-+			for (size_t i = 0; i < palette.size(); i++) if (sums[i].w > 0.0f) palette[i] = sums[i].xyz() * (1.0f / sums[i].w);
-+		}
++		palette = few(all, shades);
 +		for (Piece& m : meadows)
 +			for (auto& lod : m.Lods)
 +				for (Piece::Face& f : lod)
-+					for (Piece::Corner& c : f.C) c.UV.y = (c.UV.y + nearest(m.Tones[c.Block])) / shades;
++					for (Piece::Corner& c : f.C) c.UV.y = (c.UV.y + nearest(palette, m.Tones[c.Block])) / shades;
 +	}
 +	for (Piece& m : meadows) if (!m.Lods[0].empty()) pieces.push_back(std::move(m));
 +
@@ -4655,16 +4666,15 @@ index 00000000..7b3065d1
 +	std::vector<Of> of;
 +	std::vector<int> near; // bunches that are only to be seen from near
 +	{
-+		struct Bunch { const uint32_t* First; uint32_t Count, Solid; UTexture* Texture; vec3 Around; const NaturalPlants::Part* Part = nullptr; std::string Name; bool Breached = false; };
++		struct Bunch { const uint32_t* First; uint32_t Count, Solid; UTexture* Texture; vec3 Around; const NaturalPlants::Part* Part = nullptr; std::string Name; bool Breached = false; uint64_t Place = 0; bool Coarse = false; };
 +		std::vector<Bunch> bunches;
-+		const float reach = 3200.0f;
 +		for (const NaturalPlants::Clump& clump : terrain.Plants.Clumps)
 +		{
-+			if (clump.Count[1] && clump.Moves != TerrainDraw::School && length(clump.Box.center() - focus) - length(clump.Box.extents()) < (clump.Made ? 9000.0f : reach))
++			if (clump.Count[1] && clump.Moves != TerrainDraw::School && length(clump.Box.center() - focus) - length(clump.Box.extents()) < (clump.Made ? 9000.0f : 1e9f))
 +			{
 +				if (clump.Near) near.push_back((int)bunches.size());
 +				if (clump.Thing >= 0) of.push_back({ clump.Thing, (int)bunches.size() });
-+				bunches.push_back({ &Simple[clump.First[1] - Indices.size()], clump.Count[1], clump.Solid, clump.Texture, clump.Ambient });
++				bunches.push_back({ &Simple[clump.First[1] - Indices.size()], clump.Count[1], clump.Solid, clump.Texture, clump.Ambient, nullptr, {}, false, clump.Place, clump.Coarse });
 +			}
 +		}
 +		auto placeOf = [](const UActor* a) { return const_cast<UActor*>(a)->Location(); };
@@ -4675,8 +4685,8 @@ index 00000000..7b3065d1
 +			vec3 around;
 +			bool sun;
 +			const vec3 place = placeOf(it.first);
-+			if (length(place - focus) > reach || !terrain.GetProbe(place + vec3(0.0f, 0.0f, 40.0f), around, sun)) continue;
-+			bunches.push_back({ &Simple[it.second.FirstSimple - Indices.size()], it.second.SimpleCount, it.second.SimpleCount, it.second.Texture, around });
++			if (!terrain.GetProbe(place + vec3(0.0f, 0.0f, 40.0f), around, sun)) continue;
++			bunches.push_back({ &Simple[it.second.FirstSimple - Indices.size()], it.second.SimpleCount, it.second.SimpleCount, it.second.Texture, around, nullptr, {}, false, ((uint64_t)(int)std::floor(place.x / 1040.0f) << 40 ^ (uint64_t)(uint32_t)(int)std::floor(place.y / 1040.0f) << 16 ^ (uint32_t)(int)std::floor(place.z / 1040.0f)) | 1, false });
 +		}
 +		std::vector<std::vector<uint32_t>> lists;
 +		for (const NaturalPlants::Thing& thing : terrain.Plants.Things) for (const NaturalPlants::Part& part : thing.Parts) { lists.emplace_back(); for (uint32_t i : part.Triangles) lists.back().push_back(part.First + i); }
@@ -4729,20 +4739,20 @@ index 00000000..7b3065d1
 +			if (!kept.empty()) faces.swap(kept);
 +		};
 +		const size_t first = pieces.size();
-+		pieces.resize(first + bunches.size() * 2);
-+		ParallelFor((int)bunches.size() * 2, [&](int b) // what has no texture of the game goes apart: its light can be its texture, and it is drawn once instead of twice
++		pieces.resize(first + bunches.size() * 3);
++		ParallelFor((int)bunches.size() * 3, [&](int b) // what has no texture of the game goes apart: its light can be its texture, and it is drawn once instead of twice. And so do pictures of leaves
 +		{
-+			const Bunch& bunch = bunches[b / 2];
-+			const bool bare = b % 2;
-+			if (bunch.Part && bare) return;
++			const Bunch& bunch = bunches[b / 3];
++			const int sort = b % 3;
++			if (bunch.Part && sort) return;
 +			Piece& piece = pieces[first + b];
 +			char name[32];
-+			snprintf(name, sizeof(name), bare ? "Leaf%04d" : "Plant%04d", b / 2);
++			snprintf(name, sizeof(name), sort == 2 ? "Card%04d" : sort ? "Leaf%04d" : "Plant%04d", b / 3);
 +			piece.Name = bunch.Part ? bunch.Name : name;
 +			std::unordered_map<uint32_t, int> used;
 +			std::vector<vec3> glow;
 +			auto point = [&](uint32_t i) { auto it = used.find(i); if (it != used.end()) return it->second; return used[i] = piece.Add(Vertices[i].Position, Unit(Vertices[i].Normal)); };
-+			auto here = [&](uint32_t i) { return bunch.Part || (Vertices[bunch.First[i]].UV.x < -5.0f && Vertices[bunch.First[i]].Color.w >= -2.5f) == bare; };
++			auto here = [&](uint32_t i) { const NaturalPlants::Vertex& v = Vertices[bunch.First[i]]; return bunch.Part || (v.Card.z >= 0.0f ? 2 : v.UV.x < -5.0f && v.Color.w >= -2.5f ? 1 : 0) == sort; };
 +			for (uint32_t i = 0; i + 2 < bunch.Count; i += 3)
 +				if (here(i)) for (int k = 0; k < 3; k++) point(bunch.First[i + k]);
 +			if (piece.Points.empty()) return;
@@ -4768,6 +4778,41 @@ index 00000000..7b3065d1
 +				vec3 around = bunch.Around * ((1.0f + 0.25f * n.z) * (own ? v.UV.y : 1.0f));
 +				glow[it.second] = Light::Ink(Light::Expose(shade.At(v.Position, n, n, around, leaf, -1) * (own ? clamp(-10.0f - v.UV.x, 0.0f, 1.0f) : 1.0f)) * v.Color.xyz() * (plain ? vec3(1.0f) : skin), plain ? vec3(0.5f) : skin, !plain && deep.count(nameOf(bunch.Texture)) > 0);
 +			}
++			if (sort == 2)
++			{
++				std::map<uint32_t, std::pair<vec4, int>> whole; // one tone for each of them
++				for (const auto& it : used) whole[it.first - (uint32_t)Vertices[it.first].Card.w].first += vec4(glow[it.second], 1.0f);
++				for (auto& it : whole)
++				{
++					const vec3 tone = it.second.first.xyz() * (1.0f / it.second.first.w);
++					it.second.second = (int)piece.Blocks.size();
++					piece.Blocks.push_back({ 1, 1, { tone } });
++					piece.Tones.push_back(tone);
++				}
++				for (uint32_t i = 0; i + 2 < bunch.Count; i += 3)
++				{
++					if (!here(i)) continue;
++					Piece::Face face;
++					const int block = whole[bunch.First[i] - (uint32_t)Vertices[bunch.First[i]].Card.w].second;
++					face.Group = piece.GroupOf("Card" + std::to_string((int)Vertices[bunch.First[i]].Card.z), true, true);
++					for (int k = 0; k < 3; k++) { const int p = used[bunch.First[i + k]]; face.C[k] = { p, p, Vertices[bunch.First[i + k]].Card.xy(), block, vec2(0.0f) }; }
++					piece.Lods[0].push_back(face);
++					for (int l = 1; l < 3; l++) // from afar fewer, but larger
++					{
++						if (i < bunch.Solid) { if (l == 1 || (bunch.First[i] - (uint32_t)Vertices[bunch.First[i]].Card.w) * 2654435761u >> 31) piece.Lods[l].push_back(face); continue; }
++						const uint32_t which = (i - bunch.Solid) / 6;
++						if (which % (l == 1 ? 2 : 5) != 0) continue;
++						const uint32_t* c = &bunch.First[bunch.Solid + which * 6]; // its corners: 0 1 2, 1 3 2
++						const vec3 middle = (Vertices[c[0]].Position + Vertices[c[1]].Position + Vertices[c[2]].Position + Vertices[c[4]].Position) * 0.25f;
++						Piece::Face larger = face;
++						for (Piece::Corner& q : larger.C) q.Point = q.Normal = piece.Add(middle + (piece.Points[q.Point] - middle) * (l == 1 ? 1.35f : 1.9f), vec3(piece.Normals[q.Normal]));
++						piece.Lods[l].push_back(larger);
++					}
++				}
++				piece.Until[0] = 900.0f;
++				piece.Until[1] = 2200.0f;
++				return;
++			}
 +			for (uint32_t i = 0; i + 2 < bunch.Count; i += 3)
 +			{
 +				if (!here(i)) continue;
@@ -4791,7 +4836,13 @@ index 00000000..7b3065d1
 +				for (int l = 1; l < 3; l++) // from afar fewer leaves, but larger
 +				{
 +					if (v[0]->Color.x > v[0]->Color.y * 1.15f) { piece.Lods[l].push_back(face); continue; } // straw
-+					if (i < bunch.Solid) { if (l == 1 || bunch.Solid < 6000) piece.Lods[l].push_back(face); continue; }
++					if (i < bunch.Solid)
++					{
++						const vec3 &p0 = piece.Points[c[0]], &p1 = piece.Points[c[1]], &p2 = piece.Points[c[2]];
++						const float thin = length(flat) / std::max({ length(p1 - p0), length(p2 - p1), length(p0 - p2), 0.01f });
++						if (!sort || thin > (l == 1 ? 0.9f : 2.5f)) piece.Lods[l].push_back(face); // stems would be less than a pixel wide
++						continue;
++					}
 +					const uint32_t leaf0 = (i - bunch.Solid) / 6;
 +					if (leaf0 % (l == 1 ? 3 : 9) != 0) continue;
 +					vec3 middle(0.0f);
@@ -4807,6 +4858,61 @@ index 00000000..7b3065d1
 +			piece.Until[0] = 900.0f;
 +			piece.Until[1] = 2200.0f;
 +		});
++		// What stands together becomes one: a model costs more to draw than what is in it
++		std::map<std::tuple<int, uint64_t, bool>, size_t> wholes;
++		std::set<size_t> grown;
++		for (size_t b = 0; b < bunches.size() * 3; b++)
++		{
++			const Bunch& bunch = bunches[b / 3];
++			Piece& from = pieces[first + b];
++			if (!bunch.Place || from.Lods[0].empty()) continue;
++			auto [it, fresh] = wholes.try_emplace({ (int)(b % 3), bunch.Place, bunch.Coarse }, first + b);
++			if (fresh) continue;
++			Piece& to = pieces[it->second];
++			if (to.Points.size() + from.Points.size() > 60000) { it->second = first + b; continue; }
++			grown.insert(it->second);
++			const int points = (int)to.Points.size(), blocks = (int)to.Blocks.size();
++			for (int l = 1; l < 3; l++) if (from.Lods[l].empty() != to.Lods[l].empty()) { Piece& bare = from.Lods[l].empty() ? from : to; bare.Lods[l] = bare.Lods[l - 1]; }
++			to.Points.insert(to.Points.end(), from.Points.begin(), from.Points.end());
++			to.Normals.insert(to.Normals.end(), from.Normals.begin(), from.Normals.end());
++			to.Blocks.insert(to.Blocks.end(), from.Blocks.begin(), from.Blocks.end());
++			to.Tones.insert(to.Tones.end(), from.Tones.begin(), from.Tones.end());
++			for (int l = 0; l < 3; l++)
++				for (Piece::Face f : from.Lods[l])
++				{
++					const Piece::Group& g = from.Groups[f.Group];
++					f.Group = to.GroupOf(g.Texture, g.Masked, g.TwoSided);
++					for (Piece::Corner& c : f.C) { c.Point += points; c.Normal += points; c.Block += blocks; }
++					to.Lods[l].push_back(f);
++				}
++			from = {};
++		}
++		for (size_t g : grown) center(pieces[g]);
++		for (int kind = 0; kind < 6; kind++) // as for the grass: each picture comes in so many colours
++		{
++			const std::string name = "Card" + std::to_string(kind);
++			std::vector<Piece*> mine;
++			std::vector<vec3> all;
++			auto each = [&](Piece& piece, auto&& what) { for (auto& lod : piece.Lods) for (Piece::Face& f : lod) if (piece.Groups[f.Group].Texture == name) what(f); };
++			for (size_t b = first; b < pieces.size(); b++)
++				if (std::any_of(pieces[b].Groups.begin(), pieces[b].Groups.end(), [&](const Piece::Group& g) { return g.Texture == name; }))
++				{
++					mine.push_back(&pieces[b]);
++					std::set<int> blocks;
++					each(pieces[b], [&](Piece::Face& f) { blocks.insert(f.C[0].Block); });
++					for (int i : blocks) all.push_back(pieces[b].Tones[i]);
++				}
++			const std::vector<vec3> tints = few(all, 32);
++			for (const vec3& c : tints) { char line[80]; snprintf(line, sizeof(line), "tint %d %.4f %.4f %.4f\n", kind, c.x, c.y, c.z); tinted += line; }
++			ParallelFor((int)mine.size(), [&](int m)
++			{
++				each(*mine[m], [&](Piece::Face& f)
++				{
++					const int i = nearest(tints, mine[m]->Tones[f.C[0].Block]);
++					for (Piece::Corner& c : f.C) c.UV = vec2((i % 8 + 0.01f + 0.98f * c.UV.x) / 8.0f, (i / 8 + 0.01f + 0.98f * c.UV.y) / 4.0f);
++				});
++			});
++		}
 +		say("plants");
 +	}
 +
@@ -4962,8 +5068,9 @@ index 00000000..7b3065d1
 +	}
 +	for (const vec3& c : palette) { char line[80]; snprintf(line, sizeof(line), "shade %.4f %.4f %.4f\n", c.x, c.y, c.z); list += line; }
 +	{ const vec3& s = TerrainRefine::SunDirection; char line[80]; snprintf(line, sizeof(line), "sun %.4f %.4f %.4f\n", s.x, s.y, s.z); list += line; }
++	list += tinted;
 +	for (const Of& o : of)
-+		for (const char* kind : { "Plant", "Leaf" })
++		for (const char* kind : { "Plant", "Leaf", "Card" })
 +		{
 +			char name[32];
 +			snprintf(name, sizeof(name), "%s%04d", kind, o.Bunch);
@@ -4984,10 +5091,11 @@ index 00000000..7b3065d1
 +		}
 +	}
 +	for (int b : near)
-+		for (const char* kind : { "Plant", "Leaf" }) { char line[40]; snprintf(line, sizeof(line), "near %s%04d\n", kind, b); list += line; }
++		for (const char* kind : { "Plant", "Leaf", "Card" }) { char line[40]; snprintf(line, sizeof(line), "near %s%04d\n", kind, b); list += line; }
 +	for (const NaturalPlants::Block& b : terrain.Plants.Blocks) { char line[200]; snprintf(line, sizeof(line), "block %.1f %.1f %.1f %.1f %.1f %.1f %.5f %d\n", b.Middle.x, b.Middle.y, b.Middle.z, b.Half.x, b.Half.y, b.Half.z, b.Turn, b.Thing); list += line; }
 +	for (const NaturalPlants::Hinge& h : terrain.Plants.Hinges) { char line[200]; snprintf(line, sizeof(line), "hinge %d %d %.1f %.1f %.1f %.5f %.5f %.5f %.3f\n", h.Thing, h.With, h.At.x, h.At.y, h.At.z, h.Axis.x, h.Axis.y, h.Axis.z, h.Angle); list += line; }
-+	for (const NaturalPlants::Bole& b : terrain.Plants.Boles) if (!b.Grown || length(b.Foot - focus) < 3200.0f) { char line[160]; snprintf(line, sizeof(line), "bole %.1f %.1f %.1f %.1f %.1f %d\n", b.Foot.x, b.Foot.y, b.Foot.z, b.Radius, b.Tall, b.Thing); list += line; }
++	for (const NaturalPlants::Bole& b : terrain.Plants.Boles) { char line[160]; snprintf(line, sizeof(line), "bole %.1f %.1f %.1f %.1f %.1f %d\n", b.Foot.x, b.Foot.y, b.Foot.z, b.Radius, b.Tall, b.Thing); list += line; }
++	for (const vec3& c : terrain.Plants.Crowns) { char line[80]; snprintf(line, sizeof(line), "crown %.0f %.0f %.0f\n", c.x, c.y, c.z); list += line; }
 +	for (const NaturalPlants::Hole& h : terrain.Plants.Holes) { char line[240]; snprintf(line, sizeof(line), "hole %d %.2f %.2f %.2f %.5f %.5f %.5f %.1f %.1f %.2f\n", h.Thing, h.Foot.x, h.Foot.y, h.Foot.z, h.Out.x, h.Out.y, h.Out.z, h.Half, h.Tall, h.Deep); list += line; }
 +	for (const std::string& name : deep) list += "deep " + name + "\n";
 +	for (const std::string& name : hidden) list += "hide " + name + "\n";
@@ -5414,7 +5522,7 @@ index 00000000..3c1e1deb
 +}
 diff --git a/SurrealEngine/Render/NaturalBreak.cpp b/SurrealEngine/Render/NaturalBreak.cpp
 new file mode 100644
-index 00000000..69a0e08c
+index 00000000..d8f3d7e0
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalBreak.cpp
 @@ -0,0 +1,420 @@
@@ -5647,7 +5755,7 @@ index 00000000..69a0e08c
 +		Fit(part, piece.Of);
 +		part.Rooted = piece.Rooted;
 +		part.Wood = of != Thing::Clay && of != Thing::Stone;
-+		static_assert(sizeof(Vertex) == 48); // no gaps in it: the same bytes are the same corner
++		static_assert(sizeof(Vertex) == 64); // no gaps in it: the same bytes are the same corner
 +		std::unordered_map<std::string_view, uint32_t> known;
 +		for (const Vertex& v : piece.Of)
 +		{
@@ -6811,10 +6919,10 @@ index 00000000..943c2c9a
 +}
 diff --git a/SurrealEngine/Render/NaturalGrowth.cpp b/SurrealEngine/Render/NaturalGrowth.cpp
 new file mode 100644
-index 00000000..7c9bd83d
+index 00000000..91c9980a
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalGrowth.cpp
-@@ -0,0 +1,1158 @@
+@@ -0,0 +1,1198 @@
 +#include "Precomp.h"
 +#include "NaturalPlants.h"
 +#include "NaturalGround.h"
@@ -6888,6 +6996,34 @@ index 00000000..7c9bd83d
 +		Simple.push_back(first + k);
 +}
 +
++void NaturalPlants::Sheet(Picture of, const std::vector<vec3>& points, int columns, const vec3& face, const vec3& color)
++{
++	const uint32_t first = (uint32_t)Vertices.size();
++	const int rows = (int)points.size() / columns;
++	for (int i = 0; i < rows; i++)
++		for (int k = 0; k < columns; k++)
++		{
++			const vec3 along = points[std::min(i + 1, rows - 1) * columns + k] - points[std::max(i - 1, 0) * columns + k], across = points[i * columns + std::min(k + 1, columns - 1)] - points[i * columns + std::max(k - 1, 0)];
++			vec3 n = Unit(cross(across, along));
++			if (dot(n, face) < 0.0f) n = -n;
++			Vertices.push_back({ points[i * columns + k], n, vec4(color, 0.0f), Look, vec4((float)k / (columns - 1), 1.0f - (float)i / (rows - 1), (float)of, (float)(i * columns + k)) });
++		}
++	if (rows == 2 && columns == 2) Loose.push_back((uint32_t)Simple.size());
++	for (std::vector<uint32_t>* to : { &Indices, &Simple })
++		for (int i = 0; i + 1 < rows; i++)
++			for (int k = 0; k + 1 < columns; k++)
++			{
++				const uint32_t a = first + i * columns + k, b = a + columns;
++				to->insert(to->end(), { a, a + 1, b, a + 1, b + 1, b });
++			}
++}
++
++void NaturalPlants::Spray(Picture of, const vec3& root, const vec3& way, const vec3& face, float tall, float wide, const vec3& color)
++{
++	const vec3 across = Unit(cross(way, face)) * (wide * 0.5f);
++	Sheet(of, { root - across, root + across, root - across + way * tall, root + across + way * tall }, 2, face, color);
++}
++
 +// Ivy: climbs along the rock, branching, with leaves on both sides that hang away from it
 +void NaturalPlants::Creep(const Ground& ground, Spot at, vec3 way, float length_, const vec3& tone, uint32_t& seed, int depth)
 +{
@@ -6908,17 +7044,19 @@ index 00000000..7c9bd83d
 +		stem.push_back(vec4(at.Place + at.Normal * 0.8f, (depth ? 0.9f : 1.6f) * left + 0.35f));
 +		const vec3 side = Unit(cross(at.Normal, way));
 +		const float reach = 5.0f + 17.0f * std::sqrt(left);
-+		const int leaves = (int)((4.6f + 1.6f * Random(seed)) / Larger[Rough] + Random(seed));
++		const int leaves = (int)(0.45f + 1.1f * Random(seed));
 +		for (int i = 0; i < leaves; i++)
 +		{
-+			const float off = (Random(seed) + Random(seed) - 1.0f) * reach;
++			const float off = (Random(seed) + Random(seed) - 1.0f) * reach * 0.8f;
 +			const Spot s = ground.At(at.Flat + side * off + way * (step * (Random(seed) - 0.5f)), at.Normal);
 +			if (!s.Found || ground.Terrain.Water.DepthOf(s.Place) > 0.0f)
 +				continue;
-+			const vec3 down = Up * -1.0f + s.Normal * s.Normal.z, wild = Scatter(seed);
-+			const float lift = Random(seed);
-+			Leaf(s.Place + s.Normal * (1.0f + 5.5f * lift), Unit(down * 0.8f + side * (off > 0.0f ? 0.5f : -0.5f) + s.Normal * 0.3f + wild * 0.45f), Unit(s.Normal + Up * 0.35f + Scatter(seed) * 0.6f),
-+				(6.0f + 6.5f * Random(seed)) * (0.55f + 0.45f * std::sqrt(left)), 1.0f, lift > 0.5f, tone * (0.75f + 0.5f * Random(seed)), 0.35f, 0.5f + 0.5f * lift);
++			const float lift = Random(seed), tall = (21.0f + 13.0f * Random(seed)) * (0.6f + 0.4f * std::sqrt(left)) * Larger[Rough];
++			const vec3 face = Unit(s.Normal + Up * 0.12f + Scatter(seed) * 0.35f); // its stem goes the way of this one, more or less: the leaves in the picture hang
++			vec3 along = Unit(way * 0.5f + side * (off > 0.0f ? 0.35f : -0.35f) + (Up - s.Normal * s.Normal.z) * 0.9f);
++			along = Unit(along - face * dot(along, face));
++			Look.x = -10.5f - 0.5f * lift;
++			Spray(Ivy, s.Place + s.Normal * (2.5f + 4.5f * lift) - along * (tall * 0.5f), along, face, tall, tall * (Random(seed) < 0.5f ? 1.0f : -1.0f), tone * (0.8f + 0.4f * Random(seed)));
 +		}
 +
 +		way = Unit(way + side * (Random(seed) - 0.5f) * 0.8f + (Up - at.Normal * at.Normal.z) * 0.1f);
@@ -6937,8 +7075,8 @@ index 00000000..7c9bd83d
 +			Creep(ground, at, Unit(way + side * (Random(seed) < 0.5f ? 0.9f : -0.9f)), length_ * left * (0.4f + 0.4f * Random(seed)), tone, seed, depth + 1);
 +		Look = vec2(-10.5f, light);
 +	}
-+	if (stem.size() > 2 && Rough < 3)
-+		Tube(stem, Rough ? 3 : 4, vec3(0.13f, 0.095f, 0.06f), 0.0f);
++	if (stem.size() > 2 && Rough < 2)
++		Tube(stem, 3, vec3(0.13f, 0.095f, 0.06f), 0.0f);
 +}
 +
 +// A liana: hangs from the rock in front of it
@@ -6949,6 +7087,7 @@ index 00000000..7c9bd83d
 +	const vec3 here = ground.Terrain.Gather(at.Flat + at.Normal * 18.0f, &at.Normal);
 +	Look = vec2(-10.75f, here.x * 0.3f + here.y * 0.6f + here.z * 0.1f);
 +	std::vector<vec4> stem;
++	const int every = Rough ? 3 : 4;
 +	float far = 2.0f, drift = 0.0f;
 +	vec3 walk = at.Flat;
 +	for (float down = 0.0f; down < length_; down += step)
@@ -6965,20 +7104,18 @@ index 00000000..7c9bd83d
 +		const vec3 p = origin + out * far + side * drift - Up * down;
 +		if (ground.Terrain.Water.DepthOf(p) > 0.0f)
 +			break;
-+		const float t = down / length_, sway = 5.0f * t * t;
++		const float t = down / length_;
 +		stem.push_back(vec4(p, 1.1f - 0.7f * t));
-+		if (Random(seed) > full + 0.3f * t)
++		if (stem.size() <= (size_t)every || (stem.size() - 1) % every || Random(seed) > full + 0.3f * t)
 +			continue;
-+		for (int i = 0; i < (Rough > 1 ? 2 : 3); i++)
-+		{
-+			const float a = turn + down * 0.35f + i * 2.1f;
-+			const vec3 away = out * (0.35f + std::abs(std::sin(a))) + side * std::cos(a);
-+			Leaf(p + away * 1.0f, Unit(away * 0.8f - Up * (0.6f + 0.5f * Random(seed)) + Scatter(seed) * 0.3f), Unit(out + Up * 0.5f + Scatter(seed) * 0.5f),
-+				(5.0f + 5.5f * Random(seed)) * (1.0f - 0.45f * t), 0.62f, false, tone * (0.8f + 0.5f * Random(seed)), sway, 0.55f + 0.45f * Random(seed));
-+		}
++		const vec3 from = stem[stem.size() - 1 - every].xyz();
++		const float a = turn + down * 0.05f, wide = (11.0f + 5.0f * Random(seed)) * (1.0f - 0.35f * t) * (1.0f + 0.5f * Rough);
++		const vec3 across = Unit(side * std::cos(a) + out * (0.8f * std::sin(a))) * wide, lift = out * 0.6f;
++		Look.x = -10.6f - 0.4f * Random(seed);
++		Sheet(Strand, { p - across + lift, p + across + lift, from - across + lift, from + across + lift }, 2, Unit(out + Up * 0.4f), tone * (0.85f + 0.4f * Random(seed))); // its leaves point down
 +	}
-+	if (stem.size() > 2)
-+		Tube(stem, Rough ? 3 : 4, vec3(0.15f, 0.12f, 0.07f), 5.0f);
++	if (stem.size() > 2 && Rough < 2)
++		Tube(stem, 3, vec3(0.15f, 0.12f, 0.07f), 5.0f);
 +}
 +
 +void NaturalPlants::Fern(const vec3& foot, const vec3& up, float size, uint32_t& seed)
@@ -6998,7 +7135,7 @@ index 00000000..7c9bd83d
 +		bend.Mid = foot + out * (reach * (0.42f - 0.18f * young)) + up * (reach * (0.42f + 0.22f * young));
 +		bend.Tip = foot + out * (reach * (0.98f - 0.3f * young)) + up * (reach * (0.18f + 0.6f * young)) - Up * (reach * 0.08f);
 +		bend.Side = cross(up, out);
-+		bend.Half = reach * 0.19f;
++		bend.Half = reach * 0.2f;
 +		Frond(bend, style, seed);
 +	}
 +}
@@ -7011,7 +7148,7 @@ index 00000000..7c9bd83d
 +	const bool blooms = Random(seed) < 0.3f;
 +	const vec3 petal = Random(seed) < 0.5f ? vec3(0.62f, 0.55f, 0.42f) : vec3(0.50f, 0.20f, 0.42f);
 +	const float wide = kind < 0.4f ? 0.42f : 0.62f, leaf = size * (0.13f + 0.05f * Random(seed));
-+	const int stems = (int)((13 + 9 * Random(seed)) / (Rough == 3 ? 2.2f : Rough == 2 ? 1.6f : 1.0f)), perStem = Rough == 3 ? 5 : Rough == 2 ? 9 : 16;
++	const int stems = (int)((11 + 7 * Random(seed)) / (Rough == 3 ? 2.2f : Rough == 2 ? 1.6f : 1.0f)), perStem = Rough == 3 ? 1 : Rough == 2 ? 2 : 3;
 +	for (int i = 0; i < stems; i++)
 +	{
 +		const float a = turn + i * 2.4f, lean = 0.15f + 0.85f * std::sqrt((i + 0.5f) / stems), tall = size * (0.75f + 0.45f * Random(seed));
@@ -7023,17 +7160,18 @@ index 00000000..7c9bd83d
 +			stem.push_back(vec4(foot + out * (tall * lean * t * (0.55f + 0.45f * t)) + up * (tall * t * (1.0f - 0.45f * lean * t)) + Scatter(seed) * (size * 0.04f * t), size * 0.013f * (1.1f - 0.8f * t)));
 +		}
 +		Look = vec2(-10.6f, light);
-+		if (Rough < 3)
-+			Tube(stem, Rough ? 3 : 4, vec3(0.14f, 0.10f, 0.06f), size * 0.02f);
++		if (Rough < 2)
++			Tube({ stem[0], stem[2], stem[5] }, 3, vec3(0.14f, 0.10f, 0.06f), size * 0.02f);
 +		for (int k = 0; k < perStem; k++)
 +		{
-+			const float t = 0.28f + 0.72f * (k + Random(seed)) / perStem, at = t * 5.0f;
++			const float t = k ? 0.25f + 0.6f * (k - Random(seed)) / (perStem - 1) : 0.8f, at = t * 5.0f; // the first goes on beyond the stem
 +			const int j = std::min((int)at, 4);
 +			const vec3 p = mix(stem[j].xyz(), stem[j + 1].xyz(), at - j), along = Unit(stem[j + 1].xyz() - stem[j].xyz());
 +			const float b = k * 2.4f + a;
 +			const vec3 s = Unit(cross(along, vec3(0.2f, 0.3f, 0.93f))), away = s * std::cos(b) + cross(along, s) * std::sin(b);
-+			const float open = Ramp(0.1f, 1.0f, t * (0.55f + 0.45f * lean));
-+			Leaf(p, Unit(away * 0.8f + along * 0.7f + Up * 0.15f), Unit(along + up * 0.6f + Scatter(seed) * 0.4f), leaf * (0.75f + 0.5f * Random(seed)), wide, false, green * (0.75f + 0.55f * Random(seed)), size * 0.03f * t, 0.38f + 0.62f * open);
++			Look.x = -10.45f - 0.55f * Ramp(0.1f, 1.0f, t * (0.55f + 0.45f * lean));
++			const float twig = leaf * (3.0f + 1.2f * Random(seed)) * (Rough > 1 ? 1.35f : 1.0f);
++			Spray(Twig, p, k ? Unit(away * 0.7f + along * 0.8f + Up * 0.15f) : Unit(along + Scatter(seed) * 0.2f), Unit(away * (k ? 0.0f : 0.5f) + up + Scatter(seed) * 0.5f), twig, twig * (0.75f + 0.6f * wide), green * (0.8f + 0.45f * Random(seed)));
 +		}
 +		if (blooms && !Rough && Random(seed) < 0.6f)
 +		{
@@ -7093,10 +7231,10 @@ index 00000000..7c9bd83d
 +
 +	auto leaves = [&](const vec3& middle, float size)
 +	{
-+		const int count = (int)((30 + 10 * Random(seed)) * (Rough == 3 ? 0.27f : Rough == 2 ? 0.28f : Rough ? 0.56f : 1.0f) + Random(seed));
++		const int count = Rough == 3 ? 2 : Rough == 2 ? 3 : 4 + (int)(2 * Random(seed));
 +		for (int i = 0; i < count; i++)
 +		{
-+			vec3 d = Scatter(seed) * 1.33f;
++			vec3 d = Scatter(seed) * 0.9f;
 +			if (dot(d, d) > 1.0f)
 +				d = Unit(d) * Random(seed);
 +			d.z *= 0.6f;
@@ -7105,7 +7243,10 @@ index 00000000..7c9bd83d
 +			from.z *= 1.3f;
 +			const float open = clamp(0.3f + 0.55f * dot(from, from) + 0.22f * from.z + 0.2f * d.z, 0.2f, 1.0f);
 +			const vec3 out = Unit(d + Unit(from) * 0.4f + Scatter(seed) * 0.6f);
-+			Leaf(q, Unit(out - Up * 0.45f), Unit(Up + out * 0.5f + Scatter(seed) * 0.7f), 11.0f + 7.0f * Random(seed), 0.6f, false, green * (0.72f + 0.6f * Random(seed)), 2.2f, open);
++			const vec3 face = Unit(Up * 0.7f + out * 0.6f + Scatter(seed) * 0.6f), turned = Unit(cross(face, Scatter(seed) + vec3(0.01f, 0.0f, 0.0f)));
++			const float wide = size * (1.15f + 0.45f * Random(seed));
++			Look.x = -10.0f - open;
++			Spray(Tuft, q - turned * (wide * 0.5f), turned, face, wide, wide, green * (0.78f + 0.5f * Random(seed)));
 +		}
 +	};
 +	const float tuft = (tall * 0.062f + 9.0f) * (Rough == 3 ? 1.7f : 1.0f);
@@ -7114,18 +7255,20 @@ index 00000000..7c9bd83d
 +		const Limb limb = limbs.back();
 +		limbs.pop_back();
 +		std::vector<vec4> path;
++		std::vector<vec3> joints;
 +		vec3 q = limb.From, to = limb.Way;
 +		for (int k = 0; k <= 5; k++)
 +		{
-+			path.push_back(vec4(q, limb.Radius * (1.0f - 0.6f * k / 5.0f)));
++			if (limb.Depth > 1 || k % 5 == 0 || k == 3 || (limb.Depth && k == 1)) path.push_back(vec4(q, limb.Radius * (1.0f - 0.6f * k / 5.0f)));
++			joints.push_back(q);
 +			q += to * (limb.Length / 5.0f);
 +			to = Unit(to + Scatter(seed) * 0.42f + Up * 0.07f);
 +		}
 +		Look = vec2(-10.7f, light);
 +		if (limb.Radius > 2.6f && Rough < 2)
 +			Trunk(path, bark, across, vec4(0.9f, 0.9f - limb.Length / 420.0f, 0.0f, 0.0f), limb.Radius * 0.1f, 10, 18);
-+		else if (Rough < 3)
-+			Tube(path, Rough ? 3 : 5, wood, 1.0f);
++		else if (Rough < 2 || (Rough == 2 && limb.Depth > 1))
++			Tube(path, limb.Depth > 1 ? 4 : 3, wood, 1.0f);
 +		if (limb.Depth > 0)
 +		{
 +			const int kids = 3 + (int)(2 * Random(seed));
@@ -7133,14 +7276,14 @@ index 00000000..7c9bd83d
 +			{
 +				const float t = 0.38f + 0.62f * (i + 0.5f * Random(seed)) / kids + (i == kids - 1 ? 0.15f : 0.0f), at = std::min(t, 1.0f) * 5.0f;
 +				const int k = std::min((int)at, 4);
-+				const vec3 along = Unit(path[k + 1].xyz() - path[k].xyz()), side = Unit(cross(along, Up)) * (i % 2 ? 1.0f : -1.0f);
-+				limbs.push_back({ mix(path[k].xyz(), path[k + 1].xyz(), at - k), Unit(along + side * (0.75f + 0.3f * Random(seed)) + Scatter(seed) * 0.35f), limb.Length * (0.5f + 0.18f * Random(seed)), limb.Radius * 0.48f, limb.Depth - 1 });
++				const vec3 along = Unit(joints[k + 1] - joints[k]), side = Unit(cross(along, Up)) * (i % 2 ? 1.0f : -1.0f);
++				limbs.push_back({ mix(joints[k], joints[k + 1], at - k), Unit(along + side * (0.75f + 0.3f * Random(seed)) + Scatter(seed) * 0.35f), limb.Length * (0.5f + 0.18f * Random(seed)), limb.Radius * 0.48f, limb.Depth - 1 });
 +			}
 +		}
 +		if (limb.Depth < 2)
 +			for (float t : { 0.55f, 1.0f })
 +				if (limb.Depth == 0 || t == 1.0f)
-+					leaves(path[(int)(t * 5.0f)].xyz() + Scatter(seed) * (tuft * 0.3f), tuft * (0.85f + 0.4f * Random(seed)));
++					leaves(joints[(int)(t * 5.0f)] + Scatter(seed) * (tuft * 0.3f), tuft * (0.85f + 0.4f * Random(seed)));
 +	}
 +	Look.y = light;
 +	for (size_t i = start; i < Vertices.size(); i++)
@@ -7340,6 +7483,7 @@ index 00000000..7c9bd83d
 +	{
 +		const vec3 d = (v->Position - root) * size;
 +		Add(foot + vec3(d.x * c - d.y * s, d.x * s + d.y * c, d.z * tall), Unit(vec3(v->Normal.x * c - v->Normal.y * s, v->Normal.x * s + v->Normal.y * c, v->Normal.z)), vec4(v->Color.xyz() * tint, v->Color.w * size), v->UV);
++		Vertices.back().Card = v->Card;
 +	}
 +	for (uint32_t i = 0; i < model.Count; i++)
 +		Indices.push_back(models.Indices[model.First + i] - model.FirstVertex + first);
@@ -7488,6 +7632,7 @@ index 00000000..7c9bd83d
 +			if (length(stops[i] - stops[j]) < 700.0f && std::abs(stops[i].z - stops[j].z) < 200.0f && terrain.Sees(stops[i], stops[j]))
 +				ground.Ways.push_back({ stops[j], stops[i] });
 +	}
++	Eyes = eyes;
 +	std::vector<Seed> seeds;
 +	NaturalPlants models[4]; // of the plants of the map, as rough as the rest
 +	const Plant *palm[4] = {}, *bark = nullptr, *weed = nullptr, *rocky = nullptr;
@@ -7772,14 +7917,15 @@ index 00000000..7c9bd83d
 +	}
 +
 +	// Neighbours are drawn together
-+	struct Group { uint64_t Place; const UTexture* Skin; int Moves; bool Indoors, Casts; int Thing; bool Near; auto operator<=>(const Group&) const = default; };
++	struct Group { uint64_t Place; const UTexture* Skin; int Moves; bool Indoors, Casts; int Thing; bool Near, Coarse; auto operator<=>(const Group&) const = default; };
 +	std::map<Group, std::vector<const Seed*>> groups;
 +	size_t kinds[4][13] = {};
 +	for (const Seed& seed : kept)
 +	{
 +		kinds[seed.Rough][seed.Kind]++;
 +		const int moves = seed.Kind == Seed::Fish ? TerrainDraw::School : seed.Kind != Seed::Lilies && terrain.Water.DepthOf(seed.Where.Flat) > 25.0f ? TerrainDraw::InWater : TerrainDraw::InWind;
-+		groups[{ seed.Thing < 0 ? KeyOf(seed.Where.Flat, ClumpCell) : 0, seed.Skin, moves, seed.Indoors, seed.Casts, seed.Thing, seed.Near }].push_back(&seed);
++		const bool coarse = seed.Rough > 1;
++		groups[{ seed.Thing < 0 ? KeyOf(seed.Where.Flat, coarse ? ClumpCell * 3.0f : seed.Kind == Seed::Made ? ClumpCell : ClumpCell * 1.4f) : 0, seed.Skin, moves, seed.Indoors, seed.Casts, seed.Thing, seed.Near, coarse }].push_back(&seed);
 +	}
 +	struct Work { const std::vector<const Seed*>* Seeds; UTexture* Texture; NaturalPlants Made; Clump Result; std::vector<Part> Parts; };
 +	std::vector<Work> works;
@@ -7790,6 +7936,8 @@ index 00000000..7c9bd83d
 +		works.back().Result.Thing = it.first.Thing;
 +		works.back().Result.Near = it.first.Near;
 +		works.back().Result.Made = std::any_of(it.second.begin(), it.second.end(), [](const Seed* seed) { return seed->Kind == Seed::Made; });
++		if (!it.first.Near && it.first.Thing < 0) works.back().Result.Place = it.first.Place | 1;
++		works.back().Result.Coarse = it.first.Coarse;
 +	}
 +	std::atomic<int> dropped{ 0 };
 +	Solid solid; // of what people made, for the plants to keep out of
@@ -9407,10 +9555,10 @@ index 00000000..83808813
 +}
 diff --git a/SurrealEngine/Render/NaturalPlants.cpp b/SurrealEngine/Render/NaturalPlants.cpp
 new file mode 100644
-index 00000000..5175f96a
+index 00000000..773a8d8f
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalPlants.cpp
-@@ -0,0 +1,725 @@
+@@ -0,0 +1,740 @@
 +
 +#include "Precomp.h"
 +#include "NaturalPlants.h"
@@ -9487,6 +9635,21 @@ index 00000000..5175f96a
 +	auto point = [&](float s) { return bend.Base * ((1.0f - s) * (1.0f - s)) + control * (2.0f * s * (1.0f - s)) + bend.Tip * (s * s); };
 +	auto along = [&](float s) { return normalize((control - bend.Base) * (1.0f - s) + (bend.Tip - control) * s); };
 +	const float size = length(bend.Mid - bend.Base) + length(bend.Tip - bend.Mid), sway = size * 0.03f;
++	if (style.Of != NoPicture) // folded along its rib, both sides hanging
++	{
++		const int rows = Rough > 1 ? 3 : Rough ? 4 : 6;
++		std::vector<vec3> points;
++		for (int i = 0; i <= rows; i++)
++		{
++			const float s = (float)i / rows;
++			const vec3 ahead = along(s), side = normalize(bend.Side - ahead * dot(bend.Side, ahead)) * (bend.Half * 1.45f), fall = vec3(0.0f, 0.0f, bend.Half * 1.45f * style.Droop * (0.3f + 0.7f * s));
++			for (float x : { -1.0f, 0.0f, 1.0f })
++				if (x != 0.0f || Rough < 2) points.push_back(point(s) + side * x - fall * std::abs(x));
++		}
++		const float old = Random(seed) < 0.12f ? 0.6f : 0.05f;
++		Sheet(style.Of, points, Rough < 2 ? 3 : 2, vec3(0.0f, 0.0f, 1.0f), mix(style.Green, style.Brown, old) * (0.75f + 0.45f * Random(seed)));
++		return;
++	}
 +
 +	const int joints = Rough > 1 ? 4 : Rough ? 6 : 12, pairs = std::max(style.Pairs / (Rough == 3 ? 6 : Rough == 2 ? 3 : 1), 4);
 +	std::vector<vec4> rib;
@@ -9813,7 +9976,7 @@ index 00000000..5175f96a
 +	if (name == "SeaWeedM") // diamonds on strings: long leaves on stalks that rise as high
 +	{
 +		const vec3 leaf = skin.Average([](const vec4& p) { return p.y > 0.15f; });
-+		const Style style{ 15, 0.013f, -0.25f, 1.3f, scale * 0.22f, mix(leaf, vec3(leaf.y * 0.75f, leaf.y * 0.8f, leaf.y * 0.3f), 0.6f), leaf * 0.5f };
++		const Style style{ 15, 0.013f, -0.25f, 1.3f, scale * 0.22f, mix(leaf, vec3(leaf.y * 0.75f, leaf.y * 0.8f, leaf.y * 0.3f), 0.6f), leaf * 0.5f, NoPicture };
 +		for (int i = 0; i < 4; i++)
 +		{
 +			const float turn = i * 1.7f + Random(seed), tall = 77.0f * scale * (1.0f - 0.18f * i), away = scale * (4.0f + 8.0f * Random(seed));
@@ -9859,7 +10022,7 @@ index 00000000..5175f96a
 +	vec3 green = skin.Average([](const vec4& p) { return p.y > p.x * 1.25f && p.y > 0.12f; });
 +	green = mix(green, vec3(green.y * 0.8f, green.y * 0.85f, green.y * 0.35f), 0.45f); // the palette of the texture is that of a toy
 +	const vec3 brown = skin.Average([](const vec4& p) { return p.x > p.y * 1.35f && p.x > 0.2f; });
-+	Style style = palm ? Style{ 40, 0.0085f, 0.42f, 0.75f, scale * 0.95f, green * 1.1f, brown * 0.85f } : Style{ 22, 0.027f, 0.3f, 0.5f, scale * 0.5f, green * 1.05f, brown * 0.8f };
++	Style style = palm ? Style{ 40, 0.0085f, 0.42f, 0.75f, scale * 0.95f, green * 1.1f, brown * 0.85f, PalmLeaf } : Style{ 22, 0.027f, 0.3f, 0.5f, scale * 0.5f, green * 1.05f, brown * 0.8f };
 +
 +	// Leaves start on the trunk, spread at two points and end at a third; some have a shoot beside them, one lone triangle
 +	struct Crown { vec3 Place; std::vector<Bend> Bends; };
@@ -10023,7 +10186,7 @@ index 00000000..5175f96a
 +		for (size_t i = first; i < first + count; i++)
 +		{
 +			casters.Indices.push_back((uint32_t)casters.Vertices.size());
-+			casters.Vertices.push_back({ Vertices[from[i]].Position, vec2(0.0f) });
++			casters.Vertices.push_back({ Vertices[from[i]].Position, vec2(Vertices[from[i]].Card.z + 1.0f, 0.0f) }); // the exporter must know leaves, which let light through
 +		}
 +		casters.EndRange(true);
 +	};
@@ -10138,10 +10301,10 @@ index 00000000..5175f96a
 +}
 diff --git a/SurrealEngine/Render/NaturalPlants.h b/SurrealEngine/Render/NaturalPlants.h
 new file mode 100644
-index 00000000..a0069080
+index 00000000..930eb84f
 --- /dev/null
 +++ b/SurrealEngine/Render/NaturalPlants.h
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,191 @@
 +#pragma once
 +
 +#include "Math/vec.h"
@@ -10180,6 +10343,8 @@ index 00000000..a0069080
 +		std::vector<vec3> Anchors; // a few open places in it, to find the lights that reach it
 +		int Thing = -1;            // which of them it is part of
 +		bool Made = false, Near = false; // by people; only to be seen from near: what is in a hut
++		uint64_t Place = 0;        // the part of the level it is in, for what just grows there
++		bool Coarse = false;       // nobody gets near it
 +		uint32_t FirstBroken = 0, BrokenCount = 0; // drawn instead once that is in pieces
 +		BBox Room;                 // Box, and for what can break also where the pieces may land
 +		size_t Caster = 0;         // which range of the shadows of the level is its own
@@ -10187,7 +10352,8 @@ index 00000000..a0069080
 +	struct Bole { vec3 Foot; float Radius, Tall; int Thing = -1; bool Grown = false; }; // of a tree, or a post, or a round hut: one cannot walk through it
 +	struct Block { vec3 Middle, Half; float Turn; int Thing = -1; }; // solid, with flat sides: a floor, a step, a rail. Turn: which way its first side looks
 +	struct Hinge { int Thing, With; vec3 At, Axis; float Angle; }; // what opens when somebody comes near, how far, and the thing it hangs on, -1 = none
-+	struct Vertex { vec3 Position, Normal; vec4 Color; vec2 UV; }; // Color.w = how much the wind moves it. UV.x: below -5 = a plain leaf, above 5 = a leaf with texture. Below -10 = -10 - how much light gets to it, and UV.y = light around it, 1 = as much as the clump
++	struct Vertex { vec3 Position, Normal; vec4 Color; vec2 UV; vec4 Card = vec4(-1.0f); }; // Card, where a picture of leaves is drawn: where in it, which one (tools/leaves.py), and how many of its vertices come before.
++	// Color.w = how much the wind moves it. UV.x: below -5 = a plain leaf, above 5 = a leaf with texture. Below -10 = -10 - how much light gets to it, and UV.y = light around it, 1 = as much as the clump
 +
 +	// Things people made that a shot can break (NaturalBreak.cpp). The pieces are worked out while the level loads: boards and poles as they were put
 +	// together, the long ones already torn in two or three. When it breaks they are drawn instead of it, and RigidWorld moves them.
@@ -10262,6 +10428,7 @@ index 00000000..a0069080
 +	std::vector<Hinge> Hinges;
 +	std::vector<vec4> Rooms; // round ones that one can walk into: no grass grows there
 +	std::vector<vec3> Crowns; // of the trees one can walk up to
++	std::vector<vec3> Eyes;   // where the player can be
 +	std::unordered_map<int, bool> Gone; // surfaces of the map that something else stands in for; true = it still covers all that they did
 +
 +private:
@@ -10273,7 +10440,8 @@ index 00000000..a0069080
 +	struct Solid;
 +	struct Craft;
 +	struct Site;
-+	struct Style { int Pairs; float Wide, Droop, Forward, Rib; vec3 Green, Brown; };
++	enum Picture { Ivy, Strand, Twig, Tuft, FernLeaf, PalmLeaf, NoPicture = -1 };
++	struct Style { int Pairs; float Wide, Droop, Forward, Rib; vec3 Green, Brown; Picture Of = FernLeaf; };
 +	struct Bend { vec3 Base, Mid, Tip, Side; float Half; }; // a frond: passes through Mid, where it is widest
 +	struct Plant { uint32_t First = 0, Count = 0, FirstVertex = 0, VertexCount = 0, FirstSimple = 0, SimpleCount = 0; UTexture* Texture = nullptr; std::string Name; };
 +
@@ -10309,6 +10477,8 @@ index 00000000..a0069080
 +	void Stone(const vec3& middle, const vec3& size, uint32_t& seed);
 +	void Copy(const NaturalPlants& models, const Plant& model, const vec3& foot, float size, uint32_t& seed);
 +	void Leaf(const vec3& root, const vec3& way, const vec3& face, float size, float wide, bool lobed, const vec3& color, float sway, float open);
++	void Sheet(Picture of, const std::vector<vec3>& points, int columns, const vec3& face, const vec3& color); // rows of points from the root to the tip, that the picture is laid over
++	void Spray(Picture of, const vec3& root, const vec3& way, const vec3& face, float tall, float wide, const vec3& color); // a flat one
 +	static float Random(uint32_t& seed) { seed = (seed ^ seed >> 15) * 2246822519u + 6361u; return (seed >> 8 & 0xffff) / 65535.0f; }
 +
 +	void Lattice(uint32_t first, int rows, int columns, int skipRows, int skipColumns);

@@ -1,6 +1,6 @@
 # cost.py x,y,z,pitch,yaw ...: what the engine has to draw from there: triangles by kind and level of detail, and the dearest models
 import sys,math,os,re,collections
-near={'Plan':.75,'Leaf':.75,'Rock':.75}
+near={'Plan':.75,'Leaf':.75,'Card':.75,'Rock':.75}
 P=[];cur=None
 for l in open('out/pieces.txt'):
     f=l.split()

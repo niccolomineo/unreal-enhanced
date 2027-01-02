@@ -36,11 +36,11 @@ function Tick(float Delta)
 		S = Level.Game.ParseOption("?" $ Mid(Level.GetLocalURL(), InStr(Level.GetLocalURL(), "?") + 1), "Stand"); // ?Stand=x,y,z,yaw,who_...: somebody who stands there, to see how big things are (1 = somebody like the player, 0 = a Nali)
 		while (S != "") { P.X = V.Cut(S, ","); P.Y = V.Cut(S, ","); P.Z = V.Cut(S, ","); I = int(V.Cut(S, ",")); N = int(V.Cut(S, "_")); Stand(P, I, N); }
 		if (Get("Bare") == 1) foreach AllActors(class'Actor', M) if (M.IsA('EnhancedSpray')) M.bHidden = true;
-		if (Get("Bare") == 1) foreach AllActors(class'Actor', M) if (M.Mesh != None && (Left(M.Mesh.Name, 5) == "Plant" || Left(M.Mesh.Name, 4) == "Fall" || Left(M.Mesh.Name, 4) == "Leaf" || Left(M.Mesh.Name, 5) == "Grass")) M.DrawType = DT_None;
+		if (Get("Bare") == 1) foreach AllActors(class'Actor', M) if (M.Mesh != None && (Left(M.Mesh.Name, 5) == "Plant" || Left(M.Mesh.Name, 4) == "Fall" || (Left(M.Mesh.Name, 4) == "Leaf" || Left(M.Mesh.Name, 4) == "Card") || Left(M.Mesh.Name, 5) == "Grass")) M.DrawType = DT_None;
 		if (Get("Solid") == 1)
 		{
 			foreach AllActors(class'Actor', M)
-				if (M.IsA('EnhancedMesh') && (Left(M.Mesh.Name, 5) == "Plant" || Left(M.Mesh.Name, 4) == "Leaf") && VSize(M.Location - vect(5930,-7670,-1150)) < 700)
+				if (M.IsA('EnhancedMesh') && (Left(M.Mesh.Name, 5) == "Plant" || (Left(M.Mesh.Name, 4) == "Leaf" || Left(M.Mesh.Name, 4) == "Card")) && VSize(M.Location - vect(5930,-7670,-1150)) < 700)
 				{
 					H = Spawn(class'SolidMesh',,, M.Location, rot(0,0,0)); Shape = M.Mesh; H.Mesh = Shape; H.SetCollision(false, false, false); H.SetCollision(true, true, true); N++;
 				}

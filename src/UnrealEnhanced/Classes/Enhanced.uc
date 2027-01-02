@@ -17,6 +17,8 @@ var transient Mesh Close[16], Distant[16]; // of each creature
 var transient Actor Fresh[64]; var transient int News; // creatures that came into the level just now
 var Mover Ride[32]; var int Rides[32], Riders; // doors and lifts, and the models that go with them
 var EnhancedWater Water;
+var EnhancedWild Wild;
+var int Green[1200], Greens; // of Piece: leaves and grass
 var transient EnhancedPeek Peek; // what shows what is behind such a hole
 var EnhancedPane Pane[32]; // two for each such hole
 
@@ -29,9 +31,11 @@ function PostBeginPlay()
 	{
 		M = Spawn(class'EnhancedMesh',,, A[I].P, rot(0,0,0));
 		M.Mesh = Mesh(DynamicLoadObject("EnhancedArt." $ A[I].N $ "a", class'Mesh'));
-		if (Left(A[I].N, 5) != "Grass" && Left(A[I].N, 4) != "Leaf") M.Sprite = Texture(DynamicLoadObject("EnhancedArt.L" $ A[I].N, class'Texture'));
+		if (Left(A[I].N, 5) != "Grass" && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 4) != "Card") M.Sprite = Texture(DynamicLoadObject("EnhancedArt.L" $ A[I].N, class'Texture'));
 		if (M.Mesh == None) Log("ENHANCED missing " $ A[I].N);
 		M.Mod = self; M.Thing = A[I].T; M.Which = I;
+		M.VisibilityRadius = Far(I);
+		if ((Left(A[I].N, 4) == "Card" || Left(A[I].N, 4) == "Gras") && Greens < ArrayCount(Green)) Green[Greens++] = I;
 		if (M.Thing > 0) M.Harden();
 		if (Left(A[I].N, 3) == "Gap") { Away[I] = 1; M.bHidden = true; }
 		Piece[I] = M; Box[I].Min = A[I].Lo; Box[I].Max = A[I].Hi; if (A[I].Lo == A[I].Hi) Box[I] = M.GetBoundingBox(true);
@@ -54,7 +58,16 @@ function PostBeginPlay()
 	foreach AllActors(class'Actor', O)
 		if (O.bStatic && O.Mesh != None) switch (O.Mesh.Name) { case 'Tree5M': case 'Tree7M': case 'Plant3M': case 'Plant4M': case 'Plant5M': case 'Plant6M': case 'Plant7M': case 'SeaWeedM': O.bHidden = true; }
 	Water = Spawn(class'EnhancedWater');
+	Wild = Spawn(class'EnhancedWild'); Wild.Mod = self;
 	Dress();
+}
+function float Far(int I) // from where on nobody would notice it
+{
+	local string S; S = Left(A[I].N, 4);
+	if (S == "Gras") return 3000;
+	if (S == "Leaf") return 4000;
+	if (S == "Plan" && VSize(A[I].Hi - A[I].Lo) < 400) return 4000;
+	return 0;
 }
 // A trunk in the way of those who follow the level's own paths would hold them up: one can walk through it
 function Clear()
@@ -293,7 +306,7 @@ function Spread()
 			D.X = FMax(FMax(Box[I].Min.X - P.X, P.X - Box[I].Max.X), 0); D.Y = FMax(FMax(Box[I].Min.Y - P.Y, P.Y - Box[I].Max.Y), 0); D.Z = FMax(FMax(Box[I].Min.Z - P.Z, P.Z - Box[I].Max.Z), 0);
 			bIn = VSize(D) < R;
 		}
-		if (!bIn) continue;
+		if (!bIn || VSize((Box[I].Min + Box[I].Max) * 0.5 - Me.Location) > 3000) continue;
 		S = Left(A[I].N, 4);
 		if (S == "Gras") continue;
 		if (Glow[N].Of != I + 1)
@@ -459,7 +472,7 @@ function Firm(vector P, float R) // the models around there become solid for wha
 {
 	local int I;
 	for (I = 0; I < ArrayCount(A); I++)
-		if (Box[I].Min.X < P.X + R && Box[I].Max.X > P.X - R && Box[I].Min.Y < P.Y + R && Box[I].Max.Y > P.Y - R && Box[I].Min.Z < P.Z + R && Box[I].Max.Z > P.Z - R && Away[I] != 1 && (A[I].T == 0 && Away[I] != 2 || Piece[I].bCollideActors) && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 5) != "Grass")
+		if (Box[I].Min.X < P.X + R && Box[I].Max.X > P.X - R && Box[I].Min.Y < P.Y + R && Box[I].Max.Y > P.Y - R && Box[I].Min.Z < P.Z + R && Box[I].Max.Z > P.Z - R && Away[I] != 1 && (A[I].T == 0 && Away[I] != 2 || Piece[I].bCollideActors) && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 4) != "Card" && Left(A[I].N, 5) != "Grass")
 			Piece[I].Firm();
 }
 // The map's floor, on which things come to rest, is up to four units off the ground one sees. This is how far to move the picture of something so that it lies on that. E: half its size. Near: the models around Known, kept from one call to the next
@@ -470,7 +483,7 @@ function float Settle(vector P, rotator R, vector E, out vector Known, out int N
 	{
 		Known = P;
 		for (I = 0; I < ArrayCount(A) && N < ArrayCount(Near); I++)
-			if (A[I].T == 0 && Box[I].Min.X < P.X + 64 && Box[I].Max.X > P.X - 64 && Box[I].Min.Y < P.Y + 64 && Box[I].Max.Y > P.Y - 64 && Box[I].Min.Z < P.Z + 64 && Box[I].Max.Z > P.Z - 100 && Away[I] != 1 && Away[I] != 2 && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 5) != "Grass")
+			if (A[I].T == 0 && Box[I].Min.X < P.X + 64 && Box[I].Max.X > P.X - 64 && Box[I].Min.Y < P.Y + 64 && Box[I].Max.Y > P.Y - 64 && Box[I].Min.Z < P.Z + 64 && Box[I].Max.Z > P.Z - 100 && Away[I] != 1 && Away[I] != 2 && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 4) != "Card" && Left(A[I].N, 5) != "Grass")
 				Near[N++] = I + 1;
 		while (N < ArrayCount(Near)) Near[N++] = 0;
 	}

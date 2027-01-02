@@ -1,5 +1,7 @@
 # builds the mod's classes from what the exporter wrote: mod.py <out> <x> <y> <z> <reach>
-import sys, os, shutil, math, struct, zlib, random
+import sys, os, shutil, subprocess, math, struct, zlib, random
+from concurrent.futures import ThreadPoolExecutor
+from PIL import Image
 out, src, code = sys.argv[1], 'src/EnhancedArt/', 'src/UnrealEnhanced/Classes/'  # the models are a package of their own, so that the scripts can change without them
 focus, reach = tuple(map(float, sys.argv[2:5])), float(sys.argv[5])
 skip = sys.argv[6].split(',') if len(sys.argv) > 6 else []
@@ -25,15 +27,16 @@ for size, amount in ((4, 9), (8, 9), (16, 12), (64, 12)):
             a = k[j][i]*(1-u) + k[j][(i+1) % size]*u; b = k[(j+1) % size][i]*(1-u) + k[(j+1) % size][(i+1) % size]*u
             g[y][x] += amount*(a*(1-v) + b*v)
 png(src+'Textures/Plain.png', n, n, [[(int(128+c),)*3 + (255,) for c in row] for row in g])
-pieces, hide, shades, twice, facts = [], [], [], [], []
+pieces, hide, shades, twice, facts, cards = [], [], [], [], [], set()
 for line in open(out+'/pieces.txt'):
     f = line.split()
     if f[0] == 'piece': pieces.append([f[1], tuple(map(float, f[2:5])), tuple(map(float, f[5:7])), []])
     elif f[0] == 'lod': pieces[-1][3].append([g.split(',') for g in f[1:]])
     elif f[0] == 'shade': shades.append(tuple(map(float, f[1:])))
     elif f[0] == 'deep': twice.append(f[1])
+    elif f[0] == 'tint': cards.add('Card' + f[1])
     elif f[0] == 'sun': sun = tuple(map(float, f[1:]))
-    elif f[0] in ('of', 'thing', 'part', 'bole', 'hole', 'near', 'block', 'hinge'): facts.append(f)
+    elif f[0] in ('of', 'thing', 'part', 'bole', 'hole', 'near', 'block', 'hinge', 'crown'): facts.append(f)
     else: hide.append(f[1])
 hide += sorted({f[2] for f in map(str.split, open(out+'/water.txt')) if f[0] == 'water' and 'Fire' not in f[2]} - set(hide))  # water.py makes new ones
 pieces = [p for p in pieces if math.dist(p[1], focus) < reach and p[0][:4] not in skip]
@@ -68,14 +71,18 @@ for name, b in room:
 print(len(lit), 'models that shadows of moving lamps can fall on')
 execs = ['#exec OBJ LOAD FILE="..\\Textures\\%s.utx" PACKAGE=%s' % (k, k) for k in packages]
 execs += ['#exec TEXTURE IMPORT NAME=Plain FILE="../EnhancedArt/Textures/Plain.png" MIPS=ON LODSET=LODSET_None', '#exec TEXTURE IMPORT NAME=GrassCard FILE="../EnhancedArt/Textures/GrassCard.png" MIPS=ON LODSET=LODSET_None FLAGS=2']
+if subprocess.run([sys.executable, 'tools/leaves.py', src+'Textures', out+'/pieces.txt']).returncode: sys.exit(1)
+execs += ['#exec TEXTURE IMPORT NAME=%s FILE="../EnhancedArt/Textures/%s.dds" MIPS=ON LODSET=LODSET_None FLAGS=2' % (c, c) for c in sorted(cards)]
+def light(name): # its colours are few: one byte each instead of four
+    Image.open('%s/Textures/%s.png' % (out, name)).convert('RGB').quantize(256, Image.Quantize.MEDIANCUT, 2, dither=Image.Dither.NONE).save(src+'Textures/%s.pcx' % name)
+with ThreadPoolExecutor() as pool: list(pool.map(light, [p[0] for p in pieces if p[0][:4] not in ('Gras', 'Card')]))
 shutil.copy('art/Hull.png', src+'Textures/')
 execs += ['#exec TEXTURE IMPORT NAME=Hull FILE="../EnhancedArt/Textures/Hull.png" MIPS=ON LODSET=LODSET_None']
 full = lambda t: {'NaliCast.wood1': 'NaliCast.Panel.wood1'}.get(t, t)  # without its group the compiler takes another package's of that name; imports.py finds such
-near = dict(Plan=.75, Leaf=.75, Rock=.75) # how much sooner than exported the lighter models come in
+near = dict(Plan=.75, Leaf=.75, Card=.75, Rock=.75) # how much sooner than exported the lighter models come in
 for name, at, until, lods in pieces:
-    flat, bare = name[:5] == 'Grass', name[:4] == 'Leaf' # no light to lay over them: grass has it in its card, bare things are drawn with their light alone
-    if not flat: shutil.copy('%s/Textures/%s.png' % (out, name), src+'Textures/')
-    if not flat: execs.append('#exec TEXTURE IMPORT NAME=L%s FILE="../EnhancedArt/Textures/%s.png" MIPS=OFF LODSET=LODSET_None' % (name, name))
+    flat, bare = name[:4] in ('Gras', 'Card'), name[:4] == 'Leaf' # no light to lay over them: grass and leaves have it in their picture, bare things are drawn with their light alone
+    if not flat: execs.append('#exec TEXTURE IMPORT NAME=L%s FILE="../EnhancedArt/Textures/%s.pcx" MIPS=OFF LODSET=LODSET_None' % (name, name))
     for l, groups in list(enumerate(lods))[::-1]:
         m = name + 'abc'[l]
         for e in ('.obj',) if flat else ('_uv2.obj',) if bare else ('.obj', '_uv2.obj'): shutil.copy('%s/Models/%s%s' % (out, m, e), src+'Models/')
@@ -87,14 +94,14 @@ for name, at, until, lods in pieces:
             if flags or i: execs.append('#exec STATICMESH GROUP NAME=%s INDEX=%d FLAGS="%s" TEX=%d SMOOTH=0' % (m, i, ','.join(flags), i))
     for l in range(1, len(lods)):
         execs.append('#exec STATICMESH LOD NAME=%sa BIAS=%.4f LODMESH=%s' % (name, 800/(until[l-1]*near.get(name[:4], 1)), name + 'abc'[l]))
-    if name in lit: # once more, for the light of moving lamps: added to what is there, and shadows fall on it
-        for l, groups in list(enumerate(lods))[::-1]:
+    if name in lit: # once more, for the light of moving lamps: added to what is there, and shadows fall on it. Not as it looks from farthest away: there is no such light there
+        for l, groups in list(enumerate(lods[:2]))[::-1]:
             m = 'G' + name + 'abc'[l]
             execs.append('#exec MESH MODELIMPORT STATICMESH MODELFILE="../EnhancedArt/Models/%s.obj" NAME=%s' % (m[1:], m))
             for i, g in enumerate(groups):
                 execs.append('#exec MESHMAP SETTEXTURE MESHMAP=%s NUM=%d TEXTURE=%s' % (m, i, full(g[0])))
                 execs.append('#exec STATICMESH GROUP NAME=%s INDEX=%d FLAGS="Translucent" TEX=%d SMOOTH=0' % (m, i, i))
-        for l in range(1, len(lods)): execs.append('#exec STATICMESH LOD NAME=G%sa BIAS=%.4f LODMESH=G%s' % (name, 800/(until[l-1]*near.get(name[:4], 1)), name + 'abc'[l]))
+        for l in range(1, len(lods[:2])): execs.append('#exec STATICMESH LOD NAME=G%sa BIAS=%.4f LODMESH=G%s' % (name, 800/(until[l-1]*near.get(name[:4], 1)), name + 'abc'[l]))
 spare = [p for p in pieces if p[0][:4] == 'Part']  # what comes out of a thing when it breaks; the others stand where they are
 pieces = [p for p in pieces if p[0][:4] != 'Part']
 index = {p[0]: i for i, p in enumerate(pieces)}
@@ -107,6 +114,7 @@ def turn(x, y, z):  # the engine's angles for three axes
     return '(Pitch=%d,Yaw=%d,Roll=%d)' % tuple(round(a*32768/math.pi) for a in (pitch, yaw, roll))
 part_of, things, parts, boles, holes, blocks, hinges, near_only, number = {}, [], [], [], [], [], [], [], {}
 have = {p[0] for p in spare}
+crowns = [V(map(float, f[1:])) for f in facts if f[0] == 'crown']
 owners = {f[1] for f in facts if f[0] == 'of' and f[2] in index}
 for f in facts:
     if f[0] == 'thing' and (f[1] in owners or int(f[4]) >= 0):
@@ -177,6 +185,7 @@ struct Which { var string From; var name N; }; // package and name: other packag
 var Which Hide[%(hide)d], Deep[%(deep)d];
 var Texture Hidden[%(hide)d], Deeper[%(deep)d], Detail[%(deep)d], Macro[%(deep)d]; // found in the game, and what those had before
 var vector Sun; // where it is
+var vector Crown[%(crowns)d]; // of the trees one can walk up to
 var int Twice; // the first so many of Deep are their own macro texture, the others get our grain
 defaultproperties
 {
@@ -184,7 +193,7 @@ defaultproperties
 	Sun=(X=%(x)g,Y=%(y)g,Z=%(z)g)
 %(rows)s
 }
-''' % dict(pieces=len(pieces), hide=len(hide), deep=len(deep), twice=len(twice), x=sun[0], y=sun[1], z=sun[2], things=len(things), parts=len(parts), boles=len(boles), holes=len(holes), blocks=len(blocks), hinges=len(hinges), near=len(near_only), sets=len(sets) + 1, columns=len(columns), rows='\n'.join(
-	['\tCorner=' + V(grid[:3]), '\tCube=%d' % grid[3], '\tWide=%d' % grid[4], '\tHigh=%d' % grid[6]] + ['\tSeen(%d)="%s"' % (n, t) for t, n in sets.items()] + ['\tColumn(%d)="%s"' % c for c in enumerate(columns)] + ['\t%s(%d)=%s' % (w, i, x) for w, l in (('T', things), ('Q', parts), ('B', boles), ('H', holes), ('Slab', blocks), ('Hinge', hinges), ('Inner', near_only)) for i, x in enumerate(l)] +
+''' % dict(pieces=len(pieces), hide=len(hide), deep=len(deep), twice=len(twice), x=sun[0], y=sun[1], z=sun[2], things=len(things), parts=len(parts), boles=len(boles), holes=len(holes), blocks=len(blocks), hinges=len(hinges), near=len(near_only), crowns=len(crowns), sets=len(sets) + 1, columns=len(columns), rows='\n'.join(
+	['\tCorner=' + V(grid[:3]), '\tCube=%d' % grid[3], '\tWide=%d' % grid[4], '\tHigh=%d' % grid[6]] + ['\tSeen(%d)="%s"' % (n, t) for t, n in sets.items()] + ['\tColumn(%d)="%s"' % c for c in enumerate(columns)] + ['\t%s(%d)=%s' % (w, i, x) for w, l in (('T', things), ('Q', parts), ('B', boles), ('H', holes), ('Slab', blocks), ('Hinge', hinges), ('Inner', near_only), ('Crown', crowns)) for i, x in enumerate(l)] +
 	['\t' + row % (i, p[0], *p[1], part_of.get(p[0], 0), *box.get(p[0], [0]*6)) for i, p in enumerate(pieces)] + ['\t%s(%d)=(From="%s.",N=%s)' % (w, i, *h.split('.')) for w, l in (('Hide', hide), ('Deep', deep)) for i, h in enumerate(l)])))
 print(len(pieces), 'models', len(packages), 'packages', len(execs), 'commands')

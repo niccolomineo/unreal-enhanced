@@ -48,7 +48,8 @@ It has only been tested on a Mac with Apple silicon, with version 227k.
 - The Nali villages, the houses, the mine and the crashed ship are rebuilt in detail, in proportion to the player.
 - Huts and granaries are furnished, and their doors open when you come near. Both big houses have a loft, and the upper village has a lookout tower. Five chests hold bandages, a flare or seeds.
 - Lakes ripple, reflect the cliffs and foam along the banks. Waterfalls have spray and mist. Under water the view is murky, with shafts of light.
-- Grass, ferns, bushes, creepers and trees grow around the upper village.
+- Grass, ferns, bushes, creepers and trees grow all over the level and sway in the wind.
+- Shots scare the animals. Birds fly off, some of them out of the trees, rabbits run and fish scatter.
 - Creatures, characters and bodies have rounder models and skins with four times the resolution. They move as in the original.
 - Shots, explosions and moving lamps light up the models near them.
 - Characters cast shadows that follow the light.

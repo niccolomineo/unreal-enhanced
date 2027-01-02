@@ -39,7 +39,7 @@ function Tick(float Delta)
 	if (Saved) return;
 	if (P.myHUD != None) P.myHUD.Crosshair = 99;
 	if (P.Weapon != None) P.Weapon.bHideWeapon = true; if (P.myHUD != None) P.myHUD.HudMode = 5; P.ProgressTimeOut = 0;
-	if (Count == 0 && Without != "") foreach AllActors(class'Actor', A) if (A.Mesh != None && Left(A.Mesh.Name, Len(Without)) ~= Without) A.bHidden = true;
+	if (Count == 0 && Without != "") foreach AllActors(class'Actor', A) if (A.Mesh != None && Left(A.Mesh.Name, Len(Without)) ~= Without) A.DrawType = DT_None;
 	if (Waited == 0)
 	{
 		if (Views == "") { Log("TRIAL done"); if (Next == "Save") { Saved = true; Same = true; P.ConsoleCommand("SaveGame 9"); P.ClientTravel("?load=9", TRAVEL_Absolute, false); return; } if (Left(Next, 1) == "+") { Views = "0,0,0,0,0_0,0,0,0,0"; P.ClientTravel(Mid(Next, 1), TRAVEL_Relative, true); Next = ""; Waited = 1; return; } if (Next == "" || Next == "State") P.ConsoleCommand("exit"); else { if (Left(Next, 1) == "-") Next = Mid(Next, 1) $ "?Mutator="; else Next = Next $ "?Mutator=UnrealEnhanced.Enhanced,"; Level.ServerTravel(Next $ "EnhancedTests.TestViews?Next=State?Views=0,0,0,0,0_0,0,0,0,0", false); Waited = 1; } return; }
