@@ -1,16 +1,16 @@
 <h1 align="center"><img src="docs/logo.png" alt="Unreal Enhanced" width="640"></h1>
 
-A graphics and physics mod for the original **Unreal** (1998). It runs in [OldUnreal](https://www.oldunreal.com)'s version 227 of the game and needs your own copy of Unreal.
+Unreal Enhanced is a graphics and physics mod for the original Unreal (1998). It runs in [OldUnreal](https://www.oldunreal.com)'s version 227 and needs your own copy of the game.
 
-The rules, the maps, the music and the enemies stay those of 1998. What changes is what you see and what you can break.
+It puts detailed models over the flat surfaces of a level and makes fences, furniture and some walls breakable. The rules, maps, music and enemies are the original ones.
 
-> **Status:** early work. One level is enhanced so far, **NyLeve's Falls**; every other level stays exactly as it is. **The mod has no package to download yet.**
+> **Status:** early work. Only NyLeve's Falls is done, and the other levels look the same as without the mod. There is no package to download yet.
 
 This is an unofficial fan project, not affiliated with or endorsed by Epic Games or OldUnreal.
 
 ## Before and After
 
-The same spots in NyLeve's Falls, taken in the same game (version 227k): without the mod on the left, with it on the right.
+NyLeve's Falls in version 227k, without the mod on the left and with it on the right.
 
 | Before | After |
 | --- | --- |
@@ -22,9 +22,9 @@ The same spots in NyLeve's Falls, taken in the same game (version 227k): without
 
 ## Install
 
-1. **Install Unreal** from OldUnreal. Their [installers](https://github.com/OldUnreal/FullGameInstallers/releases) for Windows, macOS and Linux download the original game and bring it to version 227. On a Mac you also need the [game app](https://github.com/OldUnreal/Unreal-testing/releases) itself. Start the game once to see that it runs.
-2. **Download the mod**, `UnrealEnhanced.zip`, and unpack it. *It will be on this repository's releases page; it isn't there yet.*
-3. **Copy the four files** in its `System` folder into the game's own `System` folder:
+1. Install Unreal from OldUnreal. Their [installers](https://github.com/OldUnreal/FullGameInstallers/releases) for Windows, macOS and Linux download the original game and bring it to version 227. On a Mac you also need the [game app](https://github.com/OldUnreal/Unreal-testing/releases) itself. Start the game once to see that it runs.
+2. Download the mod, `UnrealEnhanced.zip`, from this repository's releases page (it isn't there yet) and unpack it.
+3. Copy the four files in its `System` folder into the game's own `System` folder:
 
    | System | Where it is |
    | --- | --- |
@@ -32,29 +32,29 @@ The same spots in NyLeve's Falls, taken in the same game (version 227k): without
    | macOS | `~/Library/Application Support/Unreal/System` (in Finder: Go › Go to Folder…) |
    | Linux | `~/.local/share/OldUnreal/UnrealGold/System`, unless you chose another folder |
 
-4. **Play**: in the game's menu choose *Game › New*, then one of these under *Campaign*:
-   - **Unreal Enhanced**: the whole game from the beginning. The mod comes along from level to level.
-   - **Unreal Enhanced: NyLeve's Falls**: straight to the enhanced level.
+4. In the game's menu choose *Game › New*, then one of these under *Campaign*:
+   - *Unreal Enhanced*: the whole game from the beginning. The mod stays on from level to level.
+   - *Unreal Enhanced: NyLeve's Falls*: straight to the enhanced level.
 
 To remove the mod, delete the same four files: `EnhancedArt.u`, `EnhancedLake.u`, `UnrealEnhanced.u` and `UnrealEnhanced.int`. Games saved with the mod need it to load.
 
-So far it has only been tried on a Mac with Apple silicon, with version 227k.
+It has only been tested on a Mac with Apple silicon, with version 227k.
 
 ## What Changes
 
-- **Rock and ground**: the cliffs, slopes and caves have real relief instead of large flat faces.
-- **Places**: the Nali villages, the insides of the houses, the mine and the crashed ship are rebuilt in detail, and things are as big as they should be next to a person.
-- **Villages to explore**: the huts and granaries have doors that open as you come near, and somebody's life inside. The two big houses have a loft, a lookout stands over the upper village, and the chests hold something small for whoever opens them.
-- **Water**: the lakes ripple, mirror the cliffs and foam along the banks; the falls throw up spray and mist. Under water it is murky, with shafts of light.
-- **Plants**: grass, ferns, bushes, creepers and trees around the upper village.
-- **Light**: every model carries its own light and shade. Shots, explosions and lamps that move light up what is near them.
-- **Shadows**: characters throw a shadow on the ground, and shadows move with the light that throws them.
-- **Things that break**: fences, barrels, carts and furniture fall to pieces under fire, and five walls of the two big houses can be knocked through. You, your shots and the creatures can all pass through the hole.
-- **Solid things**: trees, posts and huts stop you.
+- Cliffs, slopes and caves are modelled rock instead of large flat faces.
+- The Nali villages, the houses, the mine and the crashed ship are rebuilt in detail, in proportion to the player.
+- Huts and granaries are furnished, and their doors open when you come near. Both big houses have a loft, and the upper village has a lookout tower. Five chests hold bandages, a flare or seeds.
+- Lakes ripple, reflect the cliffs and foam along the banks. Waterfalls have spray and mist. Under water the view is murky, with shafts of light.
+- Grass, ferns, bushes, creepers and trees grow around the upper village.
+- Shots, explosions and moving lamps light up the models near them.
+- Characters cast shadows that follow the light.
+- Fences, barrels, carts and furniture break when you shoot them. Explosions open five walls of the big houses, and you, your shots and the creatures can go through the holes.
+- Trees, posts and huts block your way.
 
 ### Levels
 
-In the order you play them; the ticked ones are done.
+In playing order. The ticked levels are done.
 
 - [ ] Vortex Rikers (next)
 - [x] NyLeve's Falls
@@ -97,13 +97,9 @@ In the order you play them; the ticked ones are done.
 
 ## How it works
 
-The mod is a *mutator*: a script that the game loads next to a level. When NyLeve's Falls starts, it puts new models where the old surfaces were and hides those. The original map is still there underneath, so movement, doors, secrets and enemy paths work as they always did. No file of the game is changed.
+The mod is a *mutator*: a script that the game loads next to a level. When NyLeve's Falls starts, it puts new models where the old surfaces were and hides those. The original map is still there underneath, so movement, doors, secrets and enemy paths work as before. The mod doesn't change any file of the game.
 
-The new models and their light are worked out from the original map by a separate tool, which developers run once. Players only need the result.
-
-## Ideas for the future
-
-1. **The other levels.** Each needs its own art direction.
+A separate tool works out the models and their light from the original map. Developers run it once; players don't need it.
 
 ## For developers
 
