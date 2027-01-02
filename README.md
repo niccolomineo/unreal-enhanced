@@ -28,7 +28,7 @@ To remove the mod, delete the same four files: `EnhancedArt.u`, `EnhancedLake.u`
 
 So far it has only been tried on a Mac with Apple silicon, with version 227k.
 
-## What changes in NyLeve's Falls
+## What Changes
 
 - **Rock and ground**: the cliffs, slopes and caves have real relief instead of large flat faces.
 - **Places**: the Nali villages, the insides of the houses, the mine and the crashed ship are rebuilt in detail, and things are as big as they should be next to a person.
@@ -39,6 +39,49 @@ So far it has only been tried on a Mac with Apple silicon, with version 227k.
 - **Shadows**: characters throw a shadow on the ground, and shadows move with the light that throws them.
 - **Things that break**: fences, barrels, carts and furniture fall to pieces under fire, and five walls of the two big houses can be knocked through. You, your shots and the creatures can all pass through the hole.
 - **Solid things**: trees, posts and huts stop you.
+
+### Levels
+
+In the order you play them; the ticked ones are done.
+
+- [ ] Vortex Rikers (next)
+- [x] NyLeve's Falls
+- [ ] Rrajigar Mine
+- [ ] Depths of Rrajigar
+- [ ] Sacred Passage
+- [ ] Chizra, Nali Water God
+- [ ] The Ceremonial Chambers
+- [ ] Dark Arena
+- [ ] Harobed Village
+- [ ] Terraniux Underground
+- [ ] Terraniux
+- [ ] Noork's Elbow
+- [ ] Temple of Vandora
+- [ ] The Trench
+- [ ] ISV-Kran Deck 4
+- [ ] ISV-Kran Decks 3 and 2
+- [ ] ISV-Kran Deck 1
+- [ ] Spire Village
+- [ ] The Sunspire
+- [ ] Gateway to Na Pali
+- [ ] Na Pali Haven
+- [ ] Outpost 3J
+- [ ] Velora Pass
+- [ ] Bluff Eversmoking
+- [ ] Dasa Mountain Pass
+- [ ] Cellars at Dasa Pass
+- [ ] Serpent Canyon
+- [ ] Nali Castle
+- [ ] Demonlord's Lair
+- [ ] Demon Crater
+- [ ] Mothership Basement
+- [ ] Mothership Lab
+- [ ] Mothership Core
+- [ ] Skaarj Generator
+- [ ] Illumination
+- [ ] The Darkening
+- [ ] The Source Antechamber
+- [ ] The Source
 
 ## How it works
 
