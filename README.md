@@ -14,16 +14,9 @@ Version 227k on a Mac, without the mod on the left and with it on the right.
 
 | Before | After |
 | --- | --- |
-| ![The sick bay, before](docs/before-after/sick-bay-before.jpg) | ![The sick bay, after](docs/before-after/sick-bay-after.jpg) |
 | ![The control room, before](docs/before-after/control-room-before.jpg) | ![The control room, after](docs/before-after/control-room-after.jpg) |
-| ![The cells, before](docs/before-after/cells-before.jpg) | ![The cells, after](docs/before-after/cells-after.jpg) |
-| ![A polished floor, before](docs/before-after/polished-floor-before.jpg) | ![A polished floor, after](docs/before-after/polished-floor-after.jpg) |
 | ![The upper village, before](docs/before-after/upper-village-before.jpg) | ![The upper village, after](docs/before-after/upper-village-after.jpg) |
-| ![The lower village, before](docs/before-after/lower-village-before.jpg) | ![The lower village, after](docs/before-after/lower-village-after.jpg) |
-| ![The crashed ship, before](docs/before-after/ship-before.jpg) | ![The crashed ship, after](docs/before-after/ship-after.jpg) |
 | ![The falls, before](docs/before-after/falls-before.jpg) | ![The falls, after](docs/before-after/falls-after.jpg) |
-| ![A Brute, before](docs/before-after/brute-before.jpg) | ![A Brute, after](docs/before-after/brute-after.jpg) |
-| ![A Nali, before](docs/before-after/nali-before.jpg) | ![A Nali, after](docs/before-after/nali-after.jpg) |
 | ![Inside a Nali house, before](docs/before-after/house-before.jpg) | ![Inside a Nali house, after](docs/before-after/house-after.jpg) |
 
 ## Install
