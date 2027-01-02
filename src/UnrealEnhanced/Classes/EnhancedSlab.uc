@@ -3,7 +3,7 @@ class EnhancedSlab extends Actor;
 function Fit(vector Half)
 {
 	DrawScale3D = Half * 0.02; // the cube is 100 wide
-	SetCollision(true, false, true); // creatures pass: their paths know nothing of it
+	SetCollision(true, false, true);
 }
 defaultproperties
 {

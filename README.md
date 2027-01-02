@@ -55,7 +55,9 @@ It has only been tested on a Mac with Apple silicon, with version 227k.
 - Characters cast shadows that follow the light.
 - Fences, barrels, carts and furniture break when you shoot them. Explosions open five walls of the big houses, and you, your shots and the creatures can go through the holes.
 - Press G to pick up pots, fruit, baskets, barrels, boxes and bodies, and G again to put them down. Pots, fruit and baskets can also be thrown: press fire while you hold one.
-- Things throw up dust when they break or land hard.
+- Large monsters break the fences they walk into.
+- Things throw up dust when they break or land hard. A hearth and a potter's kiln burn in the lower village, and smoke rises from the kiln's chimney.
+- What you carry takes on the light of the place where you put it down, and its shadow goes with it.
 - Trees, posts and huts block your way.
 - Sounds echo according to the place: a house, a mine tunnel, the ship, the open valley. Steps sound like the ground you walk on. There are crickets in the grass, birds and leaves in the trees, and drops in the caves.
 

@@ -7,7 +7,15 @@ var Enhanced Mod;
 var int Which; // of Enhanced.A
 var int Thing; // that it is part of, counted from 1
 var EnhancedBlock Twin;
-function Harden() // one can walk into it, and shoot it. Monsters can pass: their paths know nothing of it
+var vector Tone; // how much of its picture's red, green and blue it shows
+function Shine(vector F)
+{
+	local color C; local float S;
+	Tone = F; S = FClamp(FMax(F.X, FMax(F.Y, F.Z)), 0.01, 1);
+	C.R = FMin(F.X / S, 1) * 255; C.G = FMin(F.Y / S, 1) * 255; C.B = FMin(F.Z / S, 1) * 255;
+	ScaleGlow = S; ActorGUnlitColor = C; // the engine draws it with the product of both, at most 1
+}
+function Harden() // one can walk into it, and shoot it. Being part of the world it stops monsters too
 {
 	SetCollision(false, false, false);
 	bUseMeshCollision = true; bWorldGeometry = true; bProjTarget = true;

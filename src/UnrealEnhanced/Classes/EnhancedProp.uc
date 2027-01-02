@@ -34,6 +34,8 @@ function Tick(float Delta)
 	if (VSize(Location - Known) > 60) { Known = Location; Mod.Firm(Location, 120); }
 	At = Location; if (CurrentCarrier == None) At.Z += Mod.Settle(Location, Rotation, Mod.T[Thing].E, There, Near);
 	Mod.Now[Thing] = At; Mod.Turn[Thing] = Rotation;
+	if (Mod.Bare[Thing] == 0 && VSize(At - Mod.T[Thing].P) > 8) Mod.Uncover(Thing);
+	Shine(FMin(Delta * 5, 1));
 	for (K = 0; K < Parts; K++)
 	{
 		M = Mod.Piece[Part[K]];
@@ -44,10 +46,24 @@ function Tick(float Delta)
 	Still += Delta;
 	if (Still > 0.6) Rest();
 }
+// As light as where it is now, against where its light was worked out
+function Shine(float Share)
+{
+	local int K; local vector Here, Home, F; local EnhancedMesh M;
+	if (!Mod.Light(Location, Here) || !Mod.Light(Mod.T[Thing].P, Home)) return; // ponytail: far from where anything can be picked up nobody knows, and it stays as it was
+	Here = (Here - Home) * 1.7 / 12;
+	for (K = 0; K < Parts; K++)
+	{
+		M = Mod.Piece[Part[K]]; F = Mod.A[Part[K]].G; if (F.X <= 0) continue;
+		F.X = FMin(F.X * 2 ** Here.X, 1); F.Y = FMin(F.Y * 2 ** Here.Y, 1); F.Z = FMin(F.Z * 2 ** Here.Z, 1);
+		M.Shine(M.Tone + (F - M.Tone) * Share);
+	}
+}
 function Rest()
 {
 	local int K; local Pawn P;
 	foreach RadiusActors(class'Pawn', P, CollisionRadius + 60) if (Abs(P.Location.X - Location.X) < P.CollisionRadius + CollisionRadius + 2 && Abs(P.Location.Y - Location.Y) < P.CollisionRadius + CollisionRadius + 2 && Abs(P.Location.Z - Location.Z) < P.CollisionHeight + CollisionRadius) return; // nobody is to get stuck in it
+	Shine(1);
 	for (K = 0; K < Parts; K++) Mod.Piece[Part[K]].Harden();
 	Destroy();
 }

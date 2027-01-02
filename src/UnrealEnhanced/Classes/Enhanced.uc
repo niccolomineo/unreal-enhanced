@@ -12,7 +12,9 @@ var transient Actor Shining[64]; var transient int Last; // what came into the l
 var transient EnhancedLamp Lamp[3];
 var transient EnhancedGlow Glow[32];
 var transient EnhancedShadow Cast[6]; // two for each lamp
-var transient float Again;
+var transient float Again, Stamp;
+var transient EnhancedShadow Laid[2]; // of things that do not stand any more where they did
+var transient bool bBurns;
 var transient Mesh Close[16], Distant[16]; // of each creature
 var transient Actor Fresh[64]; var transient int News; // creatures that came into the level just now
 var Mover Ride[32]; var int Rides[32], Riders; // doors and lifts, and the models that go with them
@@ -34,7 +36,7 @@ function PostBeginPlay()
 		if (Left(A[I].N, 5) != "Grass" && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 4) != "Card") M.Sprite = Texture(DynamicLoadObject("EnhancedArt.L" $ A[I].N, class'Texture'));
 		if (M.Mesh == None) Log("ENHANCED missing " $ A[I].N);
 		M.Mod = self; M.Thing = A[I].T; M.Which = I;
-		M.VisibilityRadius = Far(I);
+		M.VisibilityRadius = Far(I); if (A[I].G.X > 0) M.Shine(A[I].G);
 		if ((Left(A[I].N, 4) == "Card" || Left(A[I].N, 4) == "Gras") && Greens < ArrayCount(Green)) Green[Greens++] = I;
 		if (M.Thing > 0) M.Harden();
 		if (Left(A[I].N, 3) == "Gap") { Away[I] = 1; M.bHidden = true; }
@@ -92,7 +94,9 @@ function Tick(float Delta)
 	Follow();
 	Look();
 	Wait -= Delta;
-	if (Wait <= 0) { Wait = 0.5; Shade(); Apart(); Lighten(); }
+	if (Wait <= 0) { Wait = 0.5; Shade(); Ground(); Apart(); Lighten(); }
+	Stamp -= Delta; if (Stamp <= 0) { Stamp = 0.1; Trample(); }
+	if (!bBurns && Water.bOn) Burn();
 	Pass(Delta);
 	Shine(Delta);
 	for (I = 0; I < News; I++) Flesh(Fresh[I]);
@@ -187,6 +191,53 @@ function Shade()
 			}
 	}
 	for (K = 0; K < 4; K++) if (Is[K] != None) EnhancedShadow(Is[K].Shadow).bOff = false;
+}
+// So do the two things that lie nearest, of those that were moved: what the others throw is part of the light on the ground
+function Ground()
+{
+	local int I, K; local int Is[2]; local float D, Best[2]; local EnhancedShadow S; local EnhancedMesh M;
+	Best[0] = 600; Best[1] = 600;
+	for (I = 0; I < ArrayCount(T); I++)
+	{
+		if (!T[I].bLight || Broken[I] == 1 || Bare[I] == 0) continue;
+		D = VSize(Now[I] - Me.Location) / FMax(VSize(T[I].E), 8) * 16;
+		if (D < Best[0]) { Best[1] = Best[0]; Is[1] = Is[0]; Best[0] = D; Is[0] = I + 1; } else if (D < Best[1]) { Best[1] = D; Is[1] = I + 1; }
+	}
+	if (Laid[0] != None && Laid[1] != None && EnhancedMesh(Laid[1].Owner).Thing == Is[0]) { S = Laid[0]; Laid[0] = Laid[1]; Laid[1] = S; }
+	for (K = 0; K < 2; K++)
+	{
+		S = Laid[K];
+		if (S != None && !S.bDeleteMe && Is[K] > 0 && EnhancedMesh(S.Owner).Thing == Is[K]) continue;
+		if (S != None) S.Destroy();
+		if (Is[K] == 0) continue;
+		M = None_();
+		for (I = 0; I < ArrayCount(A) && M == None; I++) if (A[I].T == Is[K] && Piece[I].Sprite != None) M = Piece[I];
+		if (M == None) continue;
+		S = Spawn(class'EnhancedShadow', M); S.Mod = self; S.Size = VSize(T[Is[K] - 1].E) * 2.2; Laid[K] = S;
+	}
+}
+function EnhancedMesh None_() { local EnhancedMesh M; return M; }
+// Its shadow goes with it: the ground gets as light as it is without
+function Uncover(int I)
+{
+	local int K; local EnhancedMesh M; local Mesh Shape;
+	if (Bare[I] == 1) return;
+	Bare[I] = 1;
+	if (T[I].Under == "") return;
+	Shape = Mesh(DynamicLoadObject("EnhancedArt." $ T[I].Under $ "a", class'Mesh'));
+	for (K = 0; K < 2; K++) { M = Spawn(class'EnhancedMesh',,, T[I].U, rot(0,0,0)); M.Mesh = Shape; M.Style = STY_Modulated; M.ScaleGlow = 1; M.Mod = self; M.VisibilityRadius = 1400; }
+}
+// How light it is there, in twelfths of a doubling for red, green and blue
+function bool Light(vector P, out vector L)
+{
+	local int I, K, N; local vector D; local string S;
+	for (I = 0; I < ArrayCount(Lit); I++)
+	{
+		D = (P - Lit[I].P) / 64;
+		if (D.X < 0 || D.Y < 0 || D.Z < 0 || D.X >= Lit[I].X || D.Y >= Lit[I].Y) continue;
+		for (K = 0; K < 2 && D.Z < Lit[I].Z; K++) { S = Row[Lit[I].First + int(D.Y) + int(D.Z) * Lit[I].Y]; N = int(D.X) * 3; L.X = Digit(S, N); L.Y = Digit(S, N + 1); L.Z = Digit(S, N + 2); if (L.X > 0) return true; D.Z += 1; } // the middle of the first may be in the ground
+	}
+	return false;
 }
 // Which way the light goes there: from the sun where that gets to, else straight down
 function vector LightAt(Actor A)
@@ -369,6 +420,29 @@ function Throw(int K)
 
 // ---- what breaks
 
+// A large monster does not go around a fence: what it walks against breaks
+function Trample()
+{
+	local Pawn P; local int I, K; local vector D;
+	foreach RadiusActors(class'Pawn', P, 3000, Me.Location)
+	{
+		if (Brute(P) == None && Skaarj(P) == None && Titan(P) == None || P.Health <= 0 || P.Physics != PHYS_Walking || VSize(P.Acceleration) < 20) continue;
+		for (I = 0; I < ArrayCount(T); I++)
+		{
+			if (Broken[I] == 1 || T[I].bLight || T[I].Of != 0 && T[I].Of != 2 || T[I].Hole >= 0) continue;
+			D = P.Location - T[I].P;
+			if (Abs(D.X) > T[I].E.X + P.CollisionRadius + 12 || Abs(D.Y) > T[I].E.Y + P.CollisionRadius + 12 || Abs(D.Z) > T[I].E.Z + P.CollisionHeight) continue;
+			for (K = T[I].First; K < T[I].First + T[I].Count; K++)
+			{
+				D = P.Location - Q[K].P; D.Z -= FClamp(D.Z, -P.CollisionHeight, P.CollisionHeight);
+				D = D << Q[K].R; D.X -= FClamp(D.X, -Q[K].H.X, Q[K].H.X); D.Y -= FClamp(D.Y, -Q[K].H.Y, Q[K].H.Y); D.Z -= FClamp(D.Z, -Q[K].H.Z, Q[K].H.Z);
+				if (VSize(D) > P.CollisionRadius + 10 || D Dot (P.Acceleration << Q[K].R) >= 0) continue; // D: from the nearest point of the piece to the monster
+				Harm(I, 1000, Q[K].P, Normal(P.Acceleration) * P.Mass, 'Crushed', P); break;
+			}
+		}
+	}
+}
+
 function Harm(int I, float Damage, vector At, vector Momentum, name Kind, Pawn By)
 {
 	local vector Push;
@@ -392,6 +466,7 @@ function Smash(int I, vector At, vector Push, Pawn By)
 		for (K = 0; K < ArrayCount(A); K++)
 			if (A[K].N == ("Wall" $ T[I].Hole)) { Away[K] = 1; Piece[K].bHidden = true; }
 			else if (A[K].N == ("Gap" $ T[I].Hole)) { Away[K] = 0; Piece[K].bHidden = false; }
+	if (T[I].Hole < 0) Uncover(I);
 	Firm(Now[I], 320);
 	for (K = T[I].First; K < T[I].First + T[I].Count; K++)
 	{
@@ -424,6 +499,7 @@ function Smash(int I, vector At, vector Push, Pawn By)
 	else if (T[I].Of == 1) Dust(Now[I], FMin(VSize(T[I].E), 30), 1, 1); else Dust(Now[I], FMin(VSize(T[I].E), 22), 2, 0.7);
 	Log("ENHANCED broke " $ I $ " into " $ N $ " parts");
 }
+function Burn() { local int I; bBurns = true; for (I = 0; I < ArrayCount(Fire); I++) Spawn(class'EnhancedFire',,, Fire[I].P, rot(0,0,0)).Start(Fire[I].Kind); }
 function Dust(vector P, float Size, int Of, float Amount) { local EnhancedDust D; D = Spawn(class'EnhancedDust',,, P, rot(0,0,0)); if (D != None) D.Burst(Size, Of, Amount); }
 // ---- what one can carry
 
@@ -476,7 +552,7 @@ function Firm(vector P, float R) // the models around there become solid for wha
 		if (Box[I].Min.X < P.X + R && Box[I].Max.X > P.X - R && Box[I].Min.Y < P.Y + R && Box[I].Max.Y > P.Y - R && Box[I].Min.Z < P.Z + R && Box[I].Max.Z > P.Z - R && Away[I] != 1 && (A[I].T == 0 && Away[I] != 2 || Piece[I].bCollideActors) && Left(A[I].N, 4) != "Leaf" && Left(A[I].N, 4) != "Card" && Left(A[I].N, 5) != "Grass")
 			Piece[I].Firm();
 }
-// The map's floor, on which things come to rest, is up to four units off the ground one sees. This is how far to move the picture of something so that it lies on that. E: half its size. Near: the models around Known, kept from one call to the next
+// The map's floor, on which things come to rest, is up to eight units off the ground one sees. This is how far to move the picture of something so that it lies on that. E: half its size. Near: the models around Known, kept from one call to the next
 function float Settle(vector P, rotator R, vector E, out vector Known, out int Near[12])
 {
 	local int I, N; local float H, Gap; local vector X, Y, Z, At, M;
@@ -488,14 +564,14 @@ function float Settle(vector P, rotator R, vector E, out vector Known, out int N
 				Near[N++] = I + 1;
 		while (N < ArrayCount(Near)) Near[N++] = 0;
 	}
-	GetAxes(R, X, Y, Z); H = Abs(X.Z) * E.X + Abs(Y.Z) * E.Y + Abs(Z.Z) * E.Z; Gap = 8;
+	GetAxes(R, X, Y, Z); H = Abs(X.Z) * E.X + Abs(Y.Z) * E.Y + Abs(Z.Z) * E.Z; Gap = 16;
 	for (I = 0; I < ArrayCount(Near) && Near[I] > 0; I++)
 	{
 		N = Near[I] - 1;
-		if (P.X > Box[N].Min.X && P.X < Box[N].Max.X && P.Y > Box[N].Min.Y && P.Y < Box[N].Max.Y && Piece[N].MeshTrace(P, P - vect(0,0,1) * (H + 8), M, At) && M.Z > 0.5)
-			Gap = FMin(Gap, P.Z - H - At.Z + FMin((H + 8) * 0.1, 4)); // the engine gives the place a tenth of the way too early, at most four units
+		if (P.X > Box[N].Min.X && P.X < Box[N].Max.X && P.Y > Box[N].Min.Y && P.Y < Box[N].Max.Y && Piece[N].MeshTrace(P, P - vect(0,0,1) * (H + 16), M, At) && M.Z > 0.5)
+			Gap = FMin(Gap, P.Z - H - At.Z + FMin((H + 16) * 0.1, 4)); // the engine gives the place a tenth of the way too early, at most four units
 	}
-	if (Gap > 4) return Gap - 8; // it still falls
+	if (Gap > 8) return Gap - 16; // it still falls
 	return -Gap;
 }
 function Loosen(int I) // ponytail: takes things as upright boxes, also those that lie on their side
@@ -518,7 +594,7 @@ function Open(int I)
 {
 	local EnhancedGate G[2]; local vector P, At, N; local int K, Ways; local EnhancedMesh M; local EnhancedSlab S;
 	foreach AllActors(class'EnhancedMesh', M) if (M.DrawType == DT_None && M.Thing == H[I].T) M.SetCollision(false, false, false); // what felt the blows
-	foreach AllActors(class'EnhancedSlab', S) S.SetCollision(false, false, false); // creatures pass steps and lofts, but the search for ways doesn't know
+	foreach AllActors(class'EnhancedSlab', S) S.SetCollision(false, false, false); // creatures climb steps, but the search for ways doesn't know
 	for (K = 0; K < 2; K++)
 	{
 		P = H[I].P + H[I].Out * (-1 + K * (H[I].Deep + 2)) + vect(0,0,0.5) * H[I].Tall;

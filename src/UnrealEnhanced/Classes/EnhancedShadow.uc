@@ -7,6 +7,7 @@ var EnhancedMesh Near[16]; // what it can fall on
 var int Found;
 var bool bOff; // others show more
 var vector Looked, Was;
+var float Size; // across, of a thing
 function PostBeginPlay()
 {
 	Outline = Level.AllocateObj(class'ShadowBitMap');
@@ -40,7 +41,7 @@ function Lay(vector Way, float Far, float Size, int Weak)
 		if (Pawn(Owner) != None) R = Owner.CollisionRadius * 1.4; else R = Size * 0.5; // no more than it needs: every triangle of a piece it touches costs
 		Looked = Owner.Location; Found = Mod.Around(Owner.Location, Owner.Location + Way * Far, R + 24, Near);
 	}
-	for (I = 0; I < Found; I++) if (Lamp == None) AttachActor(Near[I]); else Mod.AttachGlow(self, Near[I]);
+	for (I = 0; I < Found; I++) if (EnhancedMesh(Owner) != None && Near[I].Thing > 0 && Near[I].Thing == EnhancedMesh(Owner).Thing) continue; else if (Lamp == None) AttachActor(Near[I]); else Mod.AttachGlow(self, Near[I]);
 	DeattachActor(Owner);
 }
 event Tick(float Delta)
@@ -53,6 +54,7 @@ event Tick(float Delta)
 	Weak = Mod.Weak + (250 - Mod.Weak) * Square(VSize(L - Mod.Me.Location) / 1000); // it comes up slowly as one gets nearer
 	if (L == Was) { Outline.Gradience = Weak; return; }
 	Was = L;
+	if (Size > 0) { Lay(Mod.LightAt(Owner), Size + 60, Size, Weak); return; }
 	Lay(Mod.LightAt(Owner), Owner.CollisionHeight * 2.5 + 60, FMax(Owner.CollisionHeight, Owner.CollisionRadius) * 2.6, Weak);
 }
 defaultproperties
